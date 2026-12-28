@@ -1,60 +1,80 @@
 # Plan de Población de Proyectos y Capturas — CrisV2
 
-Este documento define el alcance aprobado de proyectos para poblar la base de datos de producción de **CrisV2**, los límites estrictos de autoría, la política de privacidad para datos de captura y la estrategia de obtención de imágenes.
+Este documento registra el alcance aprobado de proyectos para poblar **CrisV2**, los límites estrictos de autoría, la política de privacidad aplicada en las capturas, la extensión de galería multi-imagen y el estado final de ejecución en local y Neon producción.
 
-> **Política de privacidad:** Ninguna captura del portafolio debe incluir datos personales (PII), credenciales, conversaciones reales de clientes, registros financieros/académicos de terceros, reuniones privadas ni datos personales de cuentas productivas. Los volcados productivos completos se descartan en favor de catálogos sin PII, seeds sintéticos, adaptadores mock o instancias con datos de prueba/públicos.
+> **Política de privacidad:** Ninguna captura del portafolio incluye datos personales (PII), credenciales, conversaciones reales de clientes, registros financieros/académicos de terceros, reuniones privadas ni datos personales de cuentas productivas. Todos los volcados productivos con PII fueron descartados en favor de catálogos sin PII, seeds sintéticos, adaptadores mock o instancias con datos simulados/públicos.
 
 ---
 
-## 1. Requisitos del Modelo en CrisV2
+## 1. Arquitectura de Capturas y Galería en CrisV2
 
-- **Imagen principal y galería de capturas:** Actualmente `Project.imageUrl` acepta una única URL `https://` por proyecto (portada, showcase y OpenGraph). Sin embargo, se tomarán **múltiples capturas por cada proyecto** almacenadas bajo `frontend/public/projects/<slug>/` para cubrir todos los módulos destacables (y habilitar soporte de galería/carrusel o selección de portada).
-- **Caso de estudio:** `Project.caseStudy` admite hasta 4 capítulos (`problem`, `contribution`, `decision`, `outcome`, máx. 900 caracteres cada uno).
+- **Soporte multi-imagen (`Project.galleryUrls`):** Se extendió el esquema Prisma mediante la migración aditiva `20261228000000_add_project_gallery_urls` (`TEXT[] NOT NULL DEFAULT ARRAY[]::TEXT[]`), junto con:
+  - **Backend:** entidad `Project`, `PrismaProjectRepository` (deduplicación preservando orden), validador Zod (`project.validator.ts`) con límite de 12 capturas y OpenAPI/Swagger en `project.routes.ts`.
+  - **Validación estricta de rutas de imagen:** se aceptan únicamente URLs `https://`/`http://` o rutas estáticas same-origin bajo `/projects/<slug>/<archivo>.(webp|png|jpg|jpeg|avif)` (bloqueando traversal `..` y esquemas inseguros).
+  - **Frontend público:** `ProjectShowcase` (portada destacada y `/proyectos/[id]`) incluye carrusel, tira de miniaturas accesible y **lightbox `<dialog>`** con navegación por teclado (`ArrowLeft`, `ArrowRight`, `Escape`). Las tarjetas en `ProjectsSection` (`ProjectPreview`) también permiten recorrer las capturas directamente desde la portada.
+  - **Panel administrativo:** `ProjectFormModal` incluye un editor interactivo de galería (agregar, previsualizar miniaturas, reordenar y eliminar).
+- **Optimización WebP:** Las **60 capturas** originales (30.38 MB en PNG) fueron optimizadas con `sharp` a `.webp` (`quality: 84`, ancho máximo `1920px`, sin ampliar capturas móviles), reduciendo el peso total a **4.89 MB (−83.9%)** bajo `frontend/public/projects/<slug>/`.
+- **Caso de estudio:** Todos los proyectos incluyen los 4 capítulos de `Project.caseStudy` (`problem`, `contribution`, `decision`, `outcome`, ≤ 900 caracteres cada uno).
 - **Proyecto destacado (`isFeatured: true`):** **ECLIPTTICA — Módulos CRM IA y Prospección** encabeza la portada y activa el showcase interactivo con scroll.
-- **Alojamiento recomendado:** Imágenes optimizadas (`1600×1000`, WebP/PNG `< 300 KB`) dentro de `frontend/public/projects/<slug>/` servidas desde el dominio público de Netlify configurado en `NEXT_PUBLIC_PROJECT_IMAGE_HOSTS`.
 
 ---
 
-## 2. Alcance de Proyectos
+## 2. Inventario Final de Proyectos Poblados (14 proyectos · 60 capturas WebP)
 
 ### Excluidos en esta etapa
-- **Evaluar:** no se incluye por el momento.
-- **Banco CODESARROLLO:** no se incluye.
+- **Evaluar:** no incluido por el momento.
+- **Banco CODESARROLLO:** no incluido.
 
 ### A. Empresariales (bajo confidencialidad — solo módulos de autoría propia)
 
-| Organización / Proyecto | Alcance de autoría a mostrar | Estrategia de datos para captura |
-| :--- | :--- | :--- |
-| **ECLIPTTICA — Módulos CRM IA y Prospección** *(Proyecto destacado — `isFeatured: true`)* | Agentes IA conversacionales, Google Calendar y recordatorios, Instagram Intelligence (Score Viral y análisis multimodal), Base de Clientes (SuperCias + Google Places + mapa Leaflet), catálogos globales, permisos modulares e informes PDF de pipelines. *(Excluye base CRM/Flow Builder previos).* | **Datos sintéticos** (intercepción HTTP en frontend o PostgreSQL limpio con migraciones + seed sintético ficticio). **Descartar dumps productivos** (anteriores a las migraciones propias y con PII de clientes). **Múltiples capturas** (Agentes IA, Calendar, Instagram Intelligence, Mapa Leaflet/Prospección, Informes PDF). |
-| **COAC UNIBLOCK — Sistema de Cheques** | Ciclo de vida completo de cheques, validación de chequeras, cálculos financieros, observaciones por severidad, entrega Caja→Gerencia en PDF (Dompdf), proceso banco y RBAC. *(Excluye scaffold/login/importador CSV de terceros).* | **Catálogos puros sin PII** (bancos, sedes, 22 estados, 6 grupos, roles/permisos) + **seed sintético** sobre Docker (Laravel Sail PHP 8.3 + MySQL 8). Descartar dumps de socios y cheques reales. |
-| **COAC UNIBLOCK — Recaudación Eléctrica CISNERGIA (SOAP/XML)** | Integración SOAP 1.1 con SAP-ISU, monitoreo de grupos/cajas de pago, Fin de Día con corte `16:00`/`16:59`, comprobantes, reversos y conciliación CSV. *(Excluye recaudación municipal/comisiones/BCE legacy).* | **Seed sintético** (empresas eléctricas, grupos, pagos/reversos y respuestas JSON en bitácora) sobre contenedor PHP 7.4 + MySQL 8, sin depender de endpoints QAS externos ni dumps productivos. |
-| **COAC UNIBLOCK — Portal Web, CMS Multinivel y Elecciones** | Panel CMS (productos 1–3 niveles, matriz de requisitos `scope_ids`, slider, accesos rápidos, gestor multimedia de activos/huérfanos, roles/impersonación), mejoras responsivas del portal y formulario `/Elecciones`. *(Excluye cotizadores JS previos).* | Roles base sin PII + **seed sintético** de catálogo/contenidos reutilizando los activos gráficos institucionales del proyecto sobre PHP 7.4 + MySQL 8. |
-| **COAC UNIBLOCK — Control de Mora y Provisiones de Cartera** | Control de visitas y planificaciones en mora + módulo de Riesgo / Provisiones de Cartera (resoluciones normativas `A-1`–`E`, calibración interactiva de `% Cooperativa` y reporte PDF A4 horizontal Dompdf). *(Excluye resto de módulos de intranet).* | Seeders normativos propios (`PorcentajesCalificaciones` + roles) + **seed sintético** de cartera ficticia sobre PHP 7.4 + MySQL 8. Descartar volcados productivos de cartera real. |
+| Proyecto (`slug`) | Capturas WebP | Alcance de autoría documentado | Datos utilizados para captura |
+| :--- | :---: | :--- | :--- |
+| **ECLIPTTICA — Módulos CRM IA y Prospección** (`eclipttica-crm`) *— Destacado* | 6 | Agentes IA conversacionales, métricas/ejecuciones (`Actividad`), Instagram Intelligence (Score Viral + Reels), prospección SuperCias, mapa radial Leaflet (Google Places) y Google Calendar/recordatorios. *(Excluye base CRM/Flow Builder previos).* | Harness aislado sobre los componentes React reales con respuestas HTTP sintéticas ficticias (`NovaTech CRM`). Descartados volcados productivos. |
+| **COAC UNIBLOCK — Gestión y Auditoría de Cheques** (`uniblock-cheques`) | 4 | Bandeja de cheques, perfil/detalle, chequeras/auditoría y búsqueda global con los 6 grupos / 22 estados. *(Excluye login/importador CSV previos).* | Catálogos puros sin PII (bancos, sedes, estados, grupos, roles/permisos) + seed sintético en contenedor Docker aislado (fuente `:ro`). |
+| **COAC UNIBLOCK — Recaudación Eléctrica CISNERGIA (SOAP/SAP)** (`uniblock-recaudaciones`) | 5 | Consulta CISNERGIA, cierre de caja multi-grupos, detalle con contador regresivo `16:59`, tabla completa de pagos/reversos y comprobante imprimible. *(Excluye módulos Municipio/BCE legacy).* | Seed sintético de empresas, grupos, pagos/reversos y bitácora JSON SOAP en contenedor PHP 7.4 + MySQL 8 (fuente `:ro`). |
+| **COAC UNIBLOCK — Control de Mora y Provisiones SEPS** (`uniblock-mora-riesgos`) | 5 | Provisiones de cartera, matriz interactiva SEPS (`Resolucion2022`), bandeja de mora con alertas `INCUMPLIDO`, detalle/visitas del crédito y reporte `FECHA VENCIDA`. *(Excluye resto de módulos de intranet).* | Seeder normativo `PorcentajesCalificaciones` + cartera ficticia sintética en contenedor PHP 7.4 + MySQL 8 (fuente `:ro`). |
+| **COAC UNIBLOCK — Portal Web, CMS Multinivel y Elecciones** (`uniblock-cms-portal`) | 6 | Portal institucional público, formulario `/Elecciones`, CMS de productos multinivel, requisitos, multimedia y accesos rápidos. *(Excluye cotizadores JS previos).* | Roles base sin PII + seed sintético de catálogo/contenidos sobre contenedor PHP 7.4 + MySQL 8 (fuente `:ro`). |
 
 ### B. Públicos (GitHub)
 
-| Proyecto | Estrategia de captura | Qué destacar |
-| :--- | :--- | :--- |
-| **`relevo`** | Ejecución directa de CLI con escenario sintético / fixture (sin BD). | Flujo de delegación en `git worktree` aislados, puerta de permisos por rol, `relevo watch` / `relevo check` y veredicto QA por mutaciones. |
-| **`ExamenComplexivo`** | Docker Compose propio (Laravel 9 + MySQL 8 + Gotenberg) + seeders del repo + pequeño complemento sintético. *(Descartar backup de producción por PII).* | Gestión de estudiantes, tribunales, rúbricas, calificaciones y generación de actas PDF vía Gotenberg. |
-| **`AutomatedQAmetrics`** | Clonar repositorio público, evaluar docker/seeders y cargar métricas sintéticas (o mock HTTP en frontend). | Cálculo y panel de seguimiento de métricas de calidad ISO 25010 / 29110 / 9001. |
+| Proyecto (`slug`) | Capturas WebP | Repositorio | Qué se destaca |
+| :--- | :---: | :--- | :--- |
+| **relevo** (`relevo`) | 3 | `https://github.com/CrisAcalo/relevo` | `watch --list`, `doctor`/`--help` y flujo de integración con `git worktree` y QA por mutaciones. |
+| **ExamenComplexivo** (`examen-complexivo`) | 5 | `https://github.com/CrisAcalo/ExamenComplexivo` | Dashboard, tribunales, rúbricas, estudiantes y «Mis Tribunales» con actas PDF vía Gotenberg (seeders + datos sintéticos `@demo.edu.ec`). |
+| **AutomatedQAmetrics** (`automated-qa-metrics`) | 3 | `https://github.com/CrisAcalo/AutomatedQAmetrics` | Proyectos, dashboard CC/historial e ICP ISO 29110 con métricas sintéticas. |
 
-### C. En Laboratorio (Todos incluidos)
+### C. En Laboratorio (6 proyectos combinando ViralRadar + ViralCraft)
 
-| Proyecto | Disponibilidad actual | Estrategia de captura | Qué destacar |
-| :--- | :--- | :--- | :--- |
-| **QuantTrading** | En producción (entorno paper / observadores continuos). | Abrir directamente la instancia activa y capturar *(validando no exponer datos privados)*. | Gráfico TradingView v5 con gestión de riesgo (SL/TP/Near-TP Lock), auditoría IA o comparador de Patrimonio. |
-| **ViralRadar + ViralCraft** *(1 proyecto combinado)* | En producción (servidor local continuo). | Abrir directamente ambas interfaces desplegadas y capturar **al menos una captura de ViralRadar y una de ViralCraft** *(ocultando cuentas propias si aplica)*. | Descubrimiento diario en Go + puntuación IA + métricas de redes (**ViralRadar**) junto con estudio de videos explicativos Remotion/FFmpeg y posts (**ViralCraft**). |
-| **Procedural // Studio** | Desplegado en red local *(y 100% frontend sin BD)*. | Abrir directamente, generar una composición algorítmica en 1 clic y capturar. | Arreglo (piano roll + editor de acordes) o Visuales Canvas 2D/3D (Vórtice/Mandala). |
-| **Verba** | Instalado en escritorio. | Ejecutar frontend web con su **adaptador mock integrado** y reuniones sintéticas *(evita exponer reuniones laborales reales)*. | Transcripción local `[MM:SS]`, resumen estructurado en lector `.md` con diagrama Mermaid y biblioteca. |
-| **Mori** | En producción (móvil + Supabase/R2). | Reutilizar **capturas nativas QA sin PII** ya archivadas o el prototipo interactivo con datos ficticios *(evita exponer datos reales de pareja)*. | Composición de pantallas Android: Bosque compartido (día/noche), habitación *Nosotros* y widgets Glance. |
-| **Menta** | Instalado en móvil (100% offline). | Reutilizar **capturas nativas QA generadas con fixture** o emulador con respaldo JSON sintético *(evita exponer finanzas personales reales)*. | Composición de pantallas Android: «La cinta», resumen mensual con presupuestos y movimientos/programados. |
+| Proyecto (`slug`) | Capturas WebP | Estrategia aplicada | Qué se destaca |
+| :--- | :---: | :--- | :--- |
+| **QuantTrading** (`quant-trading`) | 3 | Captura directa de instancia en modo `PAPER · SIMULADO` (sin datos privados). | Dashboard, patrimonio y comparador de ETFs. |
+| **ViralRadar + ViralCraft** (`viralradar-viralcraft`) | 4 | Captura directa de ambas apps desplegadas (2 vistas de ViralRadar + 2 de ViralCraft). | Descubrimiento diario en Go + métricas de redes (**ViralRadar**) y estudio de explicativos Remotion/FFmpeg (**ViralCraft**). |
+| **Procedural // Studio** (`procedural-studio`) | 4 | Captura directa con composición algorítmica generada en navegador. | Crear, arreglo, sonido y visuales (Mandala Polar). |
+| **Verba** (`verba`) | 4 | Frontend ejecutado con su adaptador mock integrado y perfiles/reuniones ficticias `Atlas Cloud`. | Grabadora, reuniones, lector Markdown + diagrama Mermaid y perfiles/vocabulario. |
+| **Mori** (`mori`) | 4 | Capturas nativas Android QA sin PII (pareja ficticia *Leo y Mia*). | Nosotros/bosque (día/noche), latidos/ánimos, cápsulas del tiempo y módulos/widgets Glance. |
+| **Menta** (`menta`) | 4 | Capturas nativas Android QA generadas con fixture sintético. | Resumen «La cinta», movimientos, programados y anotar movimiento. |
 
 ---
 
-## 3. Fases de Ejecución
+## 3. Script Idempotente de Población y Verificación
 
-1. **Fase 1 (Captura inmediata, sin infraestructura local):** abrir y capturar los proyectos de laboratorio en producción (**QuantTrading**, **ViralRadar**, **ViralCraft**, **Procedural // Studio**), componer desde capturas QA sin PII (**Mori**, **Menta**), y capturar con mock/fixture sin BD (**Verba**, **`relevo`**).
-2. **Fase 2 (Stack moderno + clon público):** capturar módulos propios de **ECLIPTTICA** (mock HTTP o Docker PG 16 + seed sintético), levantar **`ExamenComplexivo`** con Docker + seeders sintéticos y clonar/capturar **`AutomatedQAmetrics`**.
-3. **Fase 3 (Bloque COAC UNIBLOCK en Docker):** levantar `coop` (Sail PHP 8.3 + catálogos sin PII + seed sintético) y un contenedor compartido PHP 7.4 + MySQL 8 para `Recaudaciones`, `WEBPAGE` y `permiA` con seeds sintéticos.
-4. **Fase 4 (Publicación en CrisV2):** optimizar todas las capturas en `frontend/public/projects/<slug>/`, redactar fichas y `caseStudy` (con **ECLIPTTICA** como `isFeatured: true`, 4 proyectos granulares de **COAC UNIBLOCK**, 3 públicos y 6 de laboratorio con **ViralRadar + ViralCraft** combinados), evaluar extensión de galería multi-imagen en UI, y cargar los registros en producción.
+El script [`backend/scripts/populate-portfolio-projects.ts`](../backend/scripts/populate-portfolio-projects.ts) permite validar y aplicar de forma idempotente los 14 proyectos (y sus tecnologías públicas asociadas vía `ProjectSkill`) sin eliminar `User`, `Experience`, `Education`, `Certificate`, `Message` ni ocultar/exponer habilidades importadas de LinkedIn:
+
+```bash
+# Desde backend/
+# 1) Validación en seco (verifica esquemas Zod y existencia de los 60 .webp en disco)
+npm run projects:populate
+
+# 2) Aplicación idempotente sobre DATABASE_URL (local o Neon)
+npm run projects:populate -- --apply
+
+# 3) Solo en local si existen proyectos placeholder "Demo · ..."
+npm run projects:populate -- --apply --remove-demo
+```
+
+### Estado de ejecución (2026-12-28)
+- [x] **Fase 1–3:** 60 capturas generadas y verificadas visualmente sin PII en los 14 proyectos.
+- [x] **Optimización:** 60 PNG (30.38 MB) → 60 WebP (**4.89 MB**, −83.9%) en `frontend/public/projects/`.
+- [x] **Extensión full-stack:** migración `20261228000000_add_project_gallery_urls`, API, validador Zod, Swagger, modal Admin y galería + lightbox en `ProjectShowcase` / `ProjectPreview`.
+- [x] **Verificación local:** `prisma migrate deploy`, población local (`14` proyectos), `tsc` (backend y frontend), `eslint` limpio, test de integración de `galleryUrls`, `next build` y prueba E2E headless interactiva (portada, miniaturas, lightbox, flechas de tarjeta, ficha `/proyectos/[id]` y cambio de tema con 0 errores JS y 0 imágenes rotas).
+- [x] **Sincronización Neon producción:** migración `20261228000000_add_project_gallery_urls` aplicada y los 14 proyectos poblados de forma aditiva preservando `User`, `Experience`, `Education`, `Certificate` y `Message` intactos.
