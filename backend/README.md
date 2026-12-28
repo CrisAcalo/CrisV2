@@ -3,7 +3,7 @@
 Backend para gestionar el portafolio personal. El dashboard utiliza sesiones revocables y la API pública sirve el contenido publicado y recibe mensajes de contacto.
 
 ## Stack Tecnológico 🛠️
-- **Runtime:** Node.js (v20+)
+- **Runtime:** Node.js (v22+)
 - **Framework:** Express con TypeScript (`ts-node` / `tsc`)
 - **Base de Datos:** PostgreSQL
 - **ORM:** Prisma
@@ -21,7 +21,7 @@ El proyecto sigue principios de separación de responsabilidades:
 
 ### 1. Requisitos Previos
 Necesitas tener instalado:
-- Node.js (v18+)
+- Node.js (v22+)
 - Docker y Docker Compose (para levantar la base de datos PostgreSQL)
 
 ### 2. Variables de Entorno
@@ -43,8 +43,8 @@ LINKEDIN_API_TOKEN="<TOKEN_OPCIONAL>"
 # Levantar el contenedor PostgreSQL local en segundo plano (Requisito: estar en directorio raíz que contenga docker-compose.yml o si no levántalo aparte)
 docker compose up -d --wait postgres
 
-# Instalar dependencias del backend
-npm install
+# Instalar dependencias del backend desde el lockfile
+npm ci
 ```
 
 ### 4. Migraciones y Base de Datos (Muy Importante)
