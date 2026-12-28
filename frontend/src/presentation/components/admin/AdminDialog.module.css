@@ -231,3 +231,87 @@ textarea.control { resize: vertical; }
 .readMeta dd { color: var(--admin-ink, var(--text-primary)); }
 .readMeta a { color: var(--admin-accent, var(--accent)); text-decoration: underline; }
 .messageBody { white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.65; font-size: .9375rem; }
+
+.galleryEditor {
+  display: grid;
+  gap: .75rem;
+  padding-block: .35rem .95rem;
+}
+
+.galleryInputRow {
+  display: flex;
+  gap: .5rem;
+  align-items: stretch;
+}
+
+.galleryInputRow input {
+  flex: 1;
+}
+
+.galleryList {
+  display: grid;
+  gap: .45rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: 13rem;
+  overflow-y: auto;
+}
+
+.galleryItem {
+  display: flex;
+  align-items: center;
+  gap: .65rem;
+  padding: .35rem .5rem;
+  border: 1px solid var(--admin-border, var(--surface-border));
+  border-radius: .4rem;
+  background: var(--admin-subtle, var(--surface-raised));
+}
+
+.galleryThumb {
+  width: 3.5rem;
+  height: 2.25rem;
+  flex: none;
+  object-fit: cover;
+  border-radius: .25rem;
+  border: 1px solid var(--admin-border, var(--surface-border));
+  background: var(--admin-surface, var(--surface));
+}
+
+.galleryUrl {
+  flex: 1;
+  min-width: 0;
+  font-size: .8125rem;
+  color: var(--admin-copy, var(--text-secondary));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.galleryItemActions {
+  display: flex;
+  flex: none;
+  gap: .25rem;
+}
+
+.iconBtn {
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--admin-border, var(--surface-border));
+  border-radius: .3rem;
+  background: var(--admin-surface, var(--surface));
+  color: var(--admin-copy, var(--text-secondary));
+  cursor: pointer;
+}
+
+.iconBtn:hover:not(:disabled) {
+  border-color: var(--admin-accent, var(--accent));
+  color: var(--admin-accent, var(--accent));
+}
+
+.iconBtnDanger:hover:not(:disabled) {
+  border-color: var(--admin-danger, #b42c37);
+  color: var(--admin-danger, #b42c37);
+}

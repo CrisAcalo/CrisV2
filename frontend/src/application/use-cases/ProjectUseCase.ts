@@ -7,7 +7,7 @@ interface ListResponse<T> {
 }
 
 export type ProjectInput = Pick<Project, 'title' | 'description' | 'isPublished'>
-    & Partial<Pick<Project, 'imageUrl' | 'repoUrl' | 'liveUrl' | 'isFeatured' | 'caseStudy'>>
+    & Partial<Pick<Project, 'imageUrl' | 'galleryUrls' | 'repoUrl' | 'liveUrl' | 'isFeatured' | 'caseStudy'>>
     & { skillIds?: string[] };
 
 export class ProjectUseCase {

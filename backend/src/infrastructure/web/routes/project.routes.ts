@@ -42,6 +42,13 @@ const projectController = new ProjectController(projectUseCases);
  *         imageUrl:
  *           type: string
  *           nullable: true
+ *           description: Public https:// URL or static path under /projects/<slug>/<file>.webp
+ *         galleryUrls:
+ *           type: array
+ *           maxItems: 12
+ *           items:
+ *             type: string
+ *           description: Additional project screenshots shown in the showcase gallery.
  *         repoUrl:
  *           type: string
  *           nullable: true
@@ -73,6 +80,10 @@ const projectController = new ProjectController(projectUseCases);
  *         imageUrl:
  *           type: string
  *           nullable: true
+ *         galleryUrls:
+ *           type: array
+ *           items:
+ *             type: string
  *         skills:
  *           type: array
  *           items:

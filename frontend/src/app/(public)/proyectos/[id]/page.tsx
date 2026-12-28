@@ -7,7 +7,7 @@ import { PublicNavbar } from '../../../../presentation/components/common/PublicN
 import { getProjectChapters, ProjectLinks, ProjectTechnologies } from '../../../../presentation/components/public/ProjectContent';
 import { ProjectShowcase } from '../../../../presentation/components/public/ProjectShowcase';
 import { projectPath } from '../../../../presentation/utils/projectPath';
-import { publicHttpUrl } from '../../../../presentation/utils/publicHttpUrl';
+import { collectProjectImages, publicHttpUrl, publicImageUrl } from '../../../../presentation/utils/publicHttpUrl';
 import styles from './ProjectDetail.module.css';
 
 type ProjectPageProps = { params: Promise<{ id: string }> };
@@ -25,7 +25,7 @@ export async function generateMetadata({ params }: ProjectPageProps): Promise<Me
 
   const path = projectPath(project.id);
   const description = project.description?.replace(/\s+/g, ' ').trim().slice(0, 200) || undefined;
-  const image = publicHttpUrl(project.imageUrl);
+  const image = publicImageUrl(project.imageUrl);
   const title = `${project.title} | Cristian Acalo`;
 
   return {
@@ -39,7 +39,9 @@ export async function generateMetadata({ params }: ProjectPageProps): Promise<Me
       siteName: 'Cristian Acalo Portfolio',
       locale: 'es_EC',
       type: 'website',
-      images: image?.startsWith('https://') ? [{ url: image, alt: `Vista previa de ${project.title}` }] : ['/og-image.svg'],
+      images: image && (image.startsWith('https://') || image.startsWith('/projects/'))
+        ? [{ url: image, alt: `Vista previa de ${project.title}` }]
+        : ['/og-image.svg'],
     },
   };
 }
@@ -49,7 +51,8 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
   const project = await getPublicProject(id);
   if (!project) notFound();
 
-  const imageUrl = publicHttpUrl(project.imageUrl);
+  const images = collectProjectImages(project.imageUrl, project.galleryUrls);
+  const imageUrl = images[0] ?? null;
   const hasLinks = publicHttpUrl(project.repoUrl) || publicHttpUrl(project.liveUrl);
   const chapters = getProjectChapters(project.caseStudy);
   const hasShowcase = Boolean(imageUrl) && chapters.length > 1;
@@ -69,7 +72,14 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
             {hasLinks && <div className={`portfolio-actions ${styles.links}`}><ProjectLinks project={project} /></div>}
           </header>
 
-          <ProjectShowcase key={imageUrl ?? project.id} imageUrl={imageUrl} chapters={chapters} title={project.title} headingLevel="h2" />
+          <ProjectShowcase
+            key={imageUrl ?? project.id}
+            imageUrl={imageUrl}
+            galleryUrls={images}
+            chapters={chapters}
+            title={project.title}
+            headingLevel="h2"
+          />
         </article>
       </main>
     </>

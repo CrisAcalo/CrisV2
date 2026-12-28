@@ -9,7 +9,20 @@ const inter = Inter({
   subsets: ["latin"],
 });
 
+function resolveMetadataBase(): URL {
+  const raw = process.env.NEXT_PUBLIC_SITE_URL?.trim();
+  if (raw) {
+    try {
+      return new URL(raw);
+    } catch {
+      // Fallback to local development origin if invalid.
+    }
+  }
+  return new URL("http://localhost:3005");
+}
+
 export const metadata: Metadata = {
+  metadataBase: resolveMetadataBase(),
   title: "Acalo Portfolio",
   description: "Senior Software Engineer Portfolio",
 };

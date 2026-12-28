@@ -4,7 +4,7 @@ import type { Project } from '../../../domain/entities';
 import { getPublicProject } from '../../../infrastructure/api/publicApi';
 import { projectPath } from '../../utils/projectPath';
 import { canOptimizeProjectImage } from '../../utils/projectImageOptimization';
-import { publicHttpUrl } from '../../utils/publicHttpUrl';
+import { collectProjectImages } from '../../utils/publicHttpUrl';
 import { ProjectPreview } from './ProjectPreview';
 import { ProjectShowcase } from './ProjectShowcase';
 import { getProjectChapters, ProjectLinks, ProjectTechnologies } from './ProjectContent';
@@ -16,11 +16,15 @@ export async function ProjectsSection({ projects }: { projects: Project[] }) {
   const ordered = featured ? [featured, ...published.filter((project) => project.id !== featured.id)] : published;
   if (!ordered.length) return null;
 
-  const entries = ordered.map((project) => ({
-    project,
-    imageUrl: publicHttpUrl(project.imageUrl),
-    chapters: getProjectChapters(project.caseStudy, `proyecto-${project.id}-caso`),
-  }));
+  const entries = ordered.map((project) => {
+    const images = collectProjectImages(project.imageUrl, project.galleryUrls);
+    return {
+      project,
+      images,
+      imageUrl: images[0] ?? null,
+      chapters: getProjectChapters(project.caseStudy, `proyecto-${project.id}-caso`),
+    };
+  });
   const candidate = entries.find(({ project, imageUrl, chapters }) =>
     imageUrl && (chapters.length > 1 || (project.caseStudy === undefined && project.hasCaseStudy)),
   );
@@ -31,14 +35,17 @@ export async function ProjectsSection({ projects }: { projects: Project[] }) {
   const showcaseChapters = detail
     ? getProjectChapters(detail.caseStudy, `proyecto-${detail.id}-caso`)
     : candidate?.chapters ?? [];
-  const showcaseImage = detail ? publicHttpUrl(detail.imageUrl) : candidate?.imageUrl;
+  const showcaseImages = detail
+    ? collectProjectImages(detail.imageUrl, detail.galleryUrls)
+    : candidate?.images ?? [];
+  const showcaseImage = showcaseImages[0] ?? null;
   const showcaseId = showcaseImage && showcaseChapters.length > 1 ? candidate?.project.id : undefined;
 
   return (
     <section id="proyectos" className="portfolio-section" aria-labelledby="projects-title" tabIndex={-1}>
       <div className="portfolio-shell portfolio-section-inner">
         <h2 id="projects-title" className="portfolio-heading">Proyectos</h2>
-        {entries.map(({ project, imageUrl }) => {
+        {entries.map(({ project, imageUrl, images }) => {
           const isFeatured = project.id === featured?.id;
           const hasShowcase = project.id === showcaseId;
 
@@ -68,6 +75,7 @@ export async function ProjectsSection({ projects }: { projects: Project[] }) {
                 <ProjectShowcase
                   key={showcaseImage}
                   imageUrl={showcaseImage}
+                  galleryUrls={showcaseImages}
                   chapters={showcaseChapters}
                   title={project.title}
                   headingLevel="h4"
@@ -77,6 +85,7 @@ export async function ProjectsSection({ projects }: { projects: Project[] }) {
                 <ProjectPreview
                   key={imageUrl}
                   src={imageUrl}
+                  gallery={images}
                   title={project.title}
                   optimized={canOptimizeProjectImage(imageUrl)}
                   sizes="(min-width: 1240px) 38rem, (min-width: 900px) 51vw, 92vw"

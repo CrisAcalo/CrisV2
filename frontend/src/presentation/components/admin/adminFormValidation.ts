@@ -1,6 +1,7 @@
 import type { FieldValues, Path, UseFormSetError } from 'react-hook-form';
 import { z } from 'zod';
 import { getApiErrorMessage, getApiValidationErrors } from '../../utils/apiErrors';
+import { publicImageUrl } from '../../utils/publicHttpUrl';
 
 export const httpUrlField = z.string().trim().refine((value) => {
   if (!value) return true;
@@ -10,6 +11,11 @@ export const httpUrlField = z.string().trim().refine((value) => {
     return false;
   }
 }, 'Ingresa una URL válida que comience con https:// o http://');
+
+export const projectImageUrlField = z.string().trim().refine((value) => {
+  if (!value) return true;
+  return publicImageUrl(value) !== null;
+}, 'Ingresa una URL https://, http:// o una ruta /projects/<slug>/<archivo>.webp');
 
 export const dateField = z.iso.date('Ingresa una fecha válida');
 export const optionalDateField = z.union([dateField, z.literal('')]);

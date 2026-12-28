@@ -33,6 +33,7 @@ export interface Project {
     title: string;
     description: string;
     imageUrl?: string | null;
+    galleryUrls?: string[];
     skills: SkillRef[];
     repoUrl?: string | null;
     liveUrl?: string | null;

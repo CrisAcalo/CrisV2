@@ -26,9 +26,23 @@ function caseStudyForPrisma(value: ProjectCaseStudy | null | undefined) {
     return value ? { ...value } : undefined;
 }
 
+function normalizeGalleryUrls(urls?: string[]): string[] | undefined {
+    if (urls === undefined) return undefined;
+    const seen = new Set<string>();
+    const clean: string[] = [];
+    for (const raw of urls) {
+        const value = raw.trim();
+        if (!value || seen.has(value)) continue;
+        seen.add(value);
+        clean.push(value);
+    }
+    return clean;
+}
+
 function mapProject(raw: Prisma.ProjectGetPayload<typeof WITH_SKILLS>): Project {
     return {
         ...raw,
+        galleryUrls: raw.galleryUrls ?? [],
         caseStudy: mapCaseStudy(raw.caseStudy),
         skills: raw.skills.map(({ skill }) => skill),
     };
@@ -62,9 +76,10 @@ export class PrismaProjectRepository implements IProjectRepository {
     }
 
     async create(data: ProjectWrite): Promise<Project> {
-        const { skillIds, caseStudy, ...fields } = data;
+        const { skillIds, caseStudy, galleryUrls, ...fields } = data;
         const input = {
             ...fields,
+            galleryUrls: normalizeGalleryUrls(galleryUrls) ?? [],
             caseStudy: caseStudyForPrisma(caseStudy),
             skills: skillIds?.length
                 ? { create: [...new Set(skillIds)].map((skillId) => ({ skillId })) }
@@ -82,11 +97,13 @@ export class PrismaProjectRepository implements IProjectRepository {
     }
 
     async update(id: string, data: Partial<ProjectWrite>): Promise<Project | null> {
-        const { skillIds, caseStudy, isFeatured, ...fields } = data;
+        const { skillIds, caseStudy, isFeatured, galleryUrls, ...fields } = data;
+        const normalizedGallery = normalizeGalleryUrls(galleryUrls);
         const update = (db: Prisma.TransactionClient) => db.project.update({
             where: { id, deletedAt: null },
             data: {
                 ...fields,
+                ...(normalizedGallery !== undefined ? { galleryUrls: normalizedGallery } : {}),
                 isFeatured: fields.isPublished === false ? false : isFeatured,
                 caseStudy: caseStudyForPrisma(caseStudy),
                 skills: skillIds === undefined ? undefined : {

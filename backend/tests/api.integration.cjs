@@ -228,6 +228,57 @@ test('validated project creation drops unexpected fields', async () => {
     assert.notEqual(result.body.data.id, injectedId);
 });
 
+test('project galleryUrls validates local /projects assets, deduplicates, and rejects unsafe paths', async () => {
+    const valid = await request('/api/projects', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+            title: `Gallery ${fixture}`,
+            description: 'Multi-image gallery test',
+            imageUrl: '/projects/eclipttica-crm/01-agentes-ia.webp',
+            galleryUrls: [
+                '/projects/eclipttica-crm/01-agentes-ia.webp',
+                '/projects/eclipttica-crm/02-agente-metricas-runs.webp',
+                '/projects/eclipttica-crm/01-agentes-ia.webp',
+            ],
+            isPublished: true,
+        }),
+    });
+    assert.equal(valid.status, 201);
+    assert.deepEqual(valid.body.data.galleryUrls, [
+        '/projects/eclipttica-crm/01-agentes-ia.webp',
+        '/projects/eclipttica-crm/02-agente-metricas-runs.webp',
+    ]);
+
+    const detail = await request(`/api/projects/${valid.body.data.id}`);
+    assert.equal(detail.status, 200);
+    assert.equal(detail.body.data.galleryUrls.length, 2);
+
+    const traversal = await request('/api/projects', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+            title: `BadGallery ${fixture}`,
+            description: 'Traversal test',
+            galleryUrls: ['/projects/../etc/passwd.webp'],
+            isPublished: false,
+        }),
+    });
+    assert.equal(traversal.status, 400);
+
+    const jsScheme = await request('/api/projects', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+            title: `BadScheme ${fixture}`,
+            description: 'Scheme test',
+            imageUrl: 'javascript:alert(1)',
+            isPublished: false,
+        }),
+    });
+    assert.equal(jsScheme.status, 400);
+});
+
 test('failed LinkedIn replacement retains existing imported certificates', async () => {
     const certificate = await prisma.certificate.create({
         data: { name: `Imported ${fixture}`, issuingOrganization: 'Audit', issueDate: new Date(), isImportedFromLinkedIn: true },
