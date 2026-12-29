@@ -15,6 +15,8 @@ export const envSchema = z.object({
     RESEND_API_KEY: z.string().trim().min(1).optional(),
     RESEND_FROM: z.string().trim().email().optional(),
     MAIL_TO: z.string().email().optional(),
+    TURNSTILE_SECRET: z.string().trim().min(1).optional(),
+    TURNSTILE_HOSTNAMES: z.string().trim().optional(),
 });
 
 export type EnvConfig = z.infer<typeof envSchema>;

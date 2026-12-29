@@ -30,7 +30,9 @@ Object.assign(process.env, {
 
 const axios = require('axios');
 const { hash } = require('bcrypt');
+const { env } = require('../dist/config/env');
 const { prisma } = require('../dist/infrastructure/database/prisma/client');
+const { contactBurstRateLimit, contactRateLimit } = require('../dist/infrastructure/web/middlewares/rateLimits');
 const { SyncLinkedInDataUseCase } = require('../dist/application/use-cases/SyncLinkedInDataUseCase');
 const app = require('../dist/app').default;
 
@@ -134,6 +136,7 @@ test('public history omits private and archived skills while authenticated admin
             const adminSkills = readRecord(await adminResult.json()).skills;
             assert.deepEqual(adminSkills.map(skill => skill.name).sort(), [...names].sort());
             assert.equal(adminResult.headers.get('cache-control'), 'private, no-store');
+            assert.equal(publicResult.headers.get('cache-control'), 'public, max-age=60, stale-while-revalidate=300');
             assert.match(publicResult.headers.get('vary'), /\bAuthorization\b/);
         }
     }
@@ -175,6 +178,8 @@ test('malformed or oversized bodies receive safe responses without echoing or lo
 });
 
 test('daily Resend budget limits provider calls while allowing messages to be saved privately', async () => {
+    contactBurstRateLimit.resetKey('127.0.0.1');
+    contactRateLimit.resetKey('127.0.0.1');
     await prisma.contactEmailBudget.deleteMany({ where: { id: 'portfolio' } });
     const originalPost = axios.post;
     const payloads = [];
@@ -207,6 +212,134 @@ test('daily Resend budget limits provider calls while allowing messages to be sa
         }
     } finally {
         axios.post = originalPost;
+    }
+});
+
+test('contact honeypot silently drops bot submissions without touching database or external APIs', async () => {
+    contactBurstRateLimit.resetKey('127.0.0.1');
+    contactRateLimit.resetKey('127.0.0.1');
+    const botSender = `Bot ${marker}`;
+    const originalPost = axios.post;
+    let providerCalls = 0;
+    axios.post = async () => {
+        providerCalls += 1;
+        return { status: 200, data: { id: 'unexpected' } };
+    };
+    try {
+        const res = await request('/api/messages', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ...validContact, senderName: botSender, website: 'https://spam.example.test' }),
+        });
+        assert.equal(res.status, 201);
+        const body = await res.json();
+        assert.equal(body.status, 'success');
+        assert.equal(body.notification, 'disabled');
+        assert.equal(providerCalls, 0);
+        assert.equal(await prisma.message.count({ where: { senderName: botSender } }), 0);
+    } finally {
+        axios.post = originalPost;
+    }
+});
+
+test('Turnstile siteverify enforces valid token, action, hostname, and fails closed on errors', async () => {
+    const previousSecret = env.TURNSTILE_SECRET;
+    env.TURNSTILE_SECRET = 'ts_test_only';
+    const originalPost = axios.post;
+    const sender = `Turnstile ${marker}`;
+
+    const sendWithToken = (turnstileToken) => {
+        contactBurstRateLimit.resetKey('127.0.0.1');
+        contactRateLimit.resetKey('127.0.0.1');
+        return request('/api/messages', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                ...validContact,
+                senderName: sender,
+                ...(turnstileToken !== undefined ? { turnstileToken } : {}),
+            }),
+        });
+    };
+
+    try {
+        const missing = await sendWithToken(undefined);
+        assert.equal(missing.status, 403);
+        assert.equal((await missing.json()).code, 'TURNSTILE_REQUIRED');
+
+        axios.post = async (url) => {
+            if (url === 'https://challenges.cloudflare.com/turnstile/v0/siteverify') {
+                return { status: 200, data: { success: true, action: 'other', hostname: 'portfolio.example.test' } };
+            }
+            return { status: 200, data: { id: 'resend-id' } };
+        };
+        const wrongAction = await sendWithToken('valid-looking-token');
+        assert.equal(wrongAction.status, 403);
+        assert.equal((await wrongAction.json()).code, 'TURNSTILE_FAILED');
+
+        axios.post = async (url) => {
+            if (url === 'https://challenges.cloudflare.com/turnstile/v0/siteverify') {
+                return { status: 200, data: { success: true, action: 'contact', hostname: 'evil.example.test' } };
+            }
+            return { status: 200, data: { id: 'resend-id' } };
+        };
+        const wrongHost = await sendWithToken('valid-looking-token');
+        assert.equal(wrongHost.status, 403);
+        assert.equal((await wrongHost.json()).code, 'TURNSTILE_FAILED');
+
+        axios.post = async (url) => {
+            if (url === 'https://challenges.cloudflare.com/turnstile/v0/siteverify') {
+                throw new Error('network failure');
+            }
+            return { status: 200, data: { id: 'resend-id' } };
+        };
+        const networkError = await sendWithToken('valid-looking-token');
+        assert.equal(networkError.status, 403);
+        assert.equal((await networkError.json()).code, 'TURNSTILE_FAILED');
+
+        axios.post = async (url) => {
+            if (url === 'https://challenges.cloudflare.com/turnstile/v0/siteverify') {
+                return { status: 200, data: { success: true, action: 'contact', hostname: 'portfolio.example.test' } };
+            }
+            return { status: 200, data: { id: 'resend-id' } };
+        };
+        const valid = await sendWithToken('valid-looking-token');
+        assert.equal(valid.status, 201);
+        assert.equal(await prisma.message.count({ where: { senderName: sender } }), 1);
+    } finally {
+        env.TURNSTILE_SECRET = previousSecret;
+        axios.post = originalPost;
+        await prisma.message.deleteMany({ where: { senderName: sender } });
+    }
+});
+
+test('contact burst rate limit blocks rapid floods with 429', async () => {
+    contactBurstRateLimit.resetKey('127.0.0.1');
+    contactRateLimit.resetKey('127.0.0.1');
+    const floodSender = `Flood ${marker}`;
+    const originalPost = axios.post;
+    axios.post = async () => ({ status: 200, data: { id: 'flood-id' } });
+    try {
+        for (let i = 0; i < 3; i += 1) {
+            const ok = await request('/api/messages', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ...validContact, senderName: floodSender }),
+            });
+            assert.equal(ok.status, 201);
+        }
+        const blocked = await request('/api/messages', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ ...validContact, senderName: floodSender }),
+        });
+        assert.equal(blocked.status, 429);
+        assert.ok(blocked.headers.get('ratelimit') || blocked.headers.get('retry-after'));
+    } finally {
+        axios.post = originalPost;
+        await prisma.message.deleteMany({ where: { senderName: floodSender } });
+        contactBurstRateLimit.resetKey('127.0.0.1');
+        contactRateLimit.resetKey('127.0.0.1');
     }
 });
 

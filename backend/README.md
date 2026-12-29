@@ -127,12 +127,23 @@ Para cambiar el autenticador, provisiona una clave nueva para esa cuenta y actua
 
 ### Avisos de contacto con Resend
 
-1. [Verifique su dominio en Resend](https://resend.com/docs/dashboard/domains/introduction) con los registros DNS que indica el proveedor.
-2. [Cree una clave con permiso de envío](https://resend.com/docs/dashboard/api-keys/introduction). Configure `RESEND_API_KEY` en el entorno del backend en Render y en el `.env` local si va a probar desde su equipo.
-3. Configure `RESEND_FROM` con una dirección del dominio verificado, por ejemplo `contacto@crisacalo.com`, y `MAIL_TO` con el buzón que recibirá los avisos. Los avisos enlazan al dashboard y no incluyen el contenido ni los datos del remitente. Las antiguas variables `MAIL_USER` y `MAIL_PASS` se pueden retirar.
-4. `CONTACT_EMAIL_DAILY_LIMIT` limita los intentos de aviso por día UTC. Su valor predeterminado es 80. Usa 0 para desactivar los avisos. Los mensajes recién recibidos siguen guardándose al llegar al límite.
+1. **Sin dominio propio (rápido y gratuito):** crea una cuenta en [Resend](https://resend.com) usando el mismo correo que recibirá los avisos (`MAIL_TO`), genera una API key con permiso de envío y define `RESEND_FROM=onboarding@resend.dev`.
+2. **Con dominio propio (opcional):** [verifica tu dominio en Resend](https://resend.com/docs/dashboard/domains/introduction) con los registros DNS indicados y usa por ejemplo `RESEND_FROM=contacto@tudominio.com`.
+3. Configura `RESEND_API_KEY`, `RESEND_FROM` y `MAIL_TO` en **Render** (y en `backend/.env` local si deseas probar). Los avisos solo enlazan al dashboard (`/admin/messages`) y no exponen contenido ni datos del remitente. Las antiguas variables `MAIL_USER` y `MAIL_PASS` se pueden retirar.
+4. `CONTACT_EMAIL_DAILY_LIMIT` limita los intentos de aviso por día UTC (por defecto `80`; `0` desactiva los avisos). Puedes probar la integración con `npm run email:test`.
 
-El formulario guarda el mensaje antes de solicitar el aviso por HTTPS. La respuesta `201` incluye `notification` con el estado `accepted` si Resend aceptó el envío, `failed` si no pudo confirmarse o `disabled` si los avisos están desactivados, falta configuración o se agotó el cupo. Puede revisar los fallos del proveedor en Render buscando `[EmailService]`.
+El formulario guarda el mensaje antes de solicitar el aviso por HTTPS. La respuesta `201` incluye `notification` con el estado `accepted`, `failed` o `disabled`. Puede revisar los fallos del proveedor en Render buscando `[EmailService]`.
+
+### Protección anti-DDoS y anti-bots (Turnstile + Rate Limits)
+
+La API aplica varias capas defensivas en aplicación (`L7`):
+- **Límites por IP en memoria:** `120 req/min` global en `/api` (`API_RATE_LIMIT_PER_MIN`, excluyendo `/api/health`), `60 escrituras / 15 min`, y doble barrera en `POST /api/messages` (`3 req / 5 min` por ráfaga y `5 req / hora`) antes de parsear JSON, consultar BD o invocar Resend.
+- **Honeypot silencioso (`website`):** los bots que llenan el campo oculto reciben `201` simulado sin tocar BD ni Resend.
+- **Cloudflare Turnstile (Managed):** el frontend envía `turnstileToken` y el backend valida en `siteverify` (fail-closed) que `success === true`, `action === "contact"` y que `hostname` pertenezca a `TURNSTILE_HOSTNAMES` (sin permitir `localhost`/`127.0.0.1` en producción). Configura:
+  - En **Render:** `TURNSTILE_SECRET` y `TURNSTILE_HOSTNAMES=cristianacalo.netlify.app`
+  - En **Netlify:** `NEXT_PUBLIC_TURNSTILE_SITE_KEY=<site_key>`
+- **Caché y timeouts anti-Slowloris:** los `GET`/`HEAD` públicos no sensibles incluyen `Cache-Control: public, max-age=60, stale-while-revalidate=300` y el servidor HTTP fija `keepAliveTimeout=65s`, `headersTimeout=66s`, `requestTimeout=30s` y `maxRequestsPerSocket=100`.
+- **Capa L3/L4 recomendada:** para absorber ataques volumétricos antes de llegar a Render/Netlify, coloca un dominio propio tras **Cloudflare Free** (proxy DNS naranja + WAF básico + Bot Fight Mode).
 
 ### Migración de Neon producción
 

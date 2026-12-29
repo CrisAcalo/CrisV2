@@ -5,7 +5,7 @@ import { errorHandler } from './infrastructure/web/middlewares/errorHandler';
 import { swaggerSpec } from './config/swagger';
 import { security } from './config/security';
 import { apiSecurity } from './infrastructure/web/middlewares/apiSecurity';
-import { contactRateLimit } from './infrastructure/web/middlewares/rateLimits';
+import { apiRateLimit, apiWriteRateLimit, contactBurstRateLimit, contactRateLimit } from './infrastructure/web/middlewares/rateLimits';
 import authRoutes from './infrastructure/web/routes/auth.routes';
 import linkedinRoutes from './infrastructure/web/routes/linkedin.routes';
 import projectRoutes from './infrastructure/web/routes/project.routes';
@@ -29,7 +29,9 @@ app.use(cors({
     exposedHeaders: ['X-Request-ID', 'RateLimit', 'RateLimit-Policy', 'Retry-After'],
     maxAge: 600,
 }));
-app.post('/api/messages', contactRateLimit);
+app.use('/api', apiRateLimit);
+app.use('/api', apiWriteRateLimit);
+app.post('/api/messages', contactBurstRateLimit, contactRateLimit);
 app.use(express.json({ limit: '16kb', inflate: false }));
 
 if (security.swaggerEnabled) {

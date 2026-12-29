@@ -13,6 +13,7 @@ Esta lista distingue los controles implementados en el repositorio de las verifi
 | Visibilidad | Experiencia y Educación excluyen las tecnologías ocultas o eliminadas en sus respuestas públicas. Las escrituras del dashboard invalidan los datos públicos y las rutas afectadas de Next.js. |
 | Exposición de la API | CORS con orígenes explícitos, documentación de la API restringida en producción, cabeceras defensivas y registros estructurados de accesos y escrituras administrativas. |
 | Integraciones | Los avisos de contacto tienen un presupuesto diario persistido; el mensaje se guarda aunque no salga el aviso. Una respuesta válida vacía de LinkedIn conserva los registros importados. |
+| Anti-DDoS y anti-bots | Límites escalonados por IP (`120/min` global en `/api`, `60/15m` escrituras, `3/5m` ráfaga y `5/h` en contacto), honeypot silencioso, Cloudflare Turnstile (`action: contact` + `siteverify` fail-closed), caché pública `GET` (`60s` + `SWR 300s`), timeout en cliente (`15s`) y timeouts HTTP anti-Slowloris en Node. |
 
 ## Antes de publicar
 

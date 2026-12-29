@@ -164,6 +164,20 @@
   font-variant-numeric: tabular-nums;
 }
 
+.honeypot {
+  position: absolute;
+  left: -9999px;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.turnstileWrap {
+  min-height: 65px;
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;

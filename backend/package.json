@@ -19,7 +19,8 @@
     "test:integration": "npm run build && node --test tests/api.integration.cjs",
     "test:security": "npm run build && node --test tests/security.api.cjs",
     "admin:rotate-password": "ts-node scripts/rotate-admin-password.ts",
-    "projects:populate": "ts-node scripts/populate-portfolio-projects.ts"
+    "projects:populate": "ts-node scripts/populate-portfolio-projects.ts",
+    "email:test": "ts-node scripts/test-resend-email.ts"
   },
   "devDependencies": {
     "@types/bcrypt": "^6.0.0",

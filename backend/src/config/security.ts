@@ -15,6 +15,22 @@ function parseOrigins(configured: string, name = 'ALLOWED_ORIGINS'): string[] {
     }))];
 }
 
+function parseHostnames(configured: string, allowLoopback: boolean): string[] {
+    const loopbackHosts = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
+    const hostnames = [...new Set(configured.split(',').map(value => {
+        const hostname = value.trim().toLowerCase();
+        if (!hostname) return '';
+        if (hostname.includes('*') || hostname.includes('/') || hostname.includes(':') || hostname.includes('?')) {
+            throw new Error('TURNSTILE_HOSTNAMES must contain bare hostnames without protocol, port, path, or wildcard');
+        }
+        if (!allowLoopback && loopbackHosts.has(hostname)) {
+            throw new Error('TURNSTILE_HOSTNAMES must not include loopback hosts in production');
+        }
+        return hostname;
+    }).filter(Boolean))];
+    return hostnames;
+}
+
 function readInteger(name: string, fallback: number, max: number): number {
     const configured = process.env[name];
     if (configured === undefined) return fallback;
@@ -42,10 +58,20 @@ const allowedOrigins = new Set(parseOrigins(process.env.ALLOWED_ORIGINS ?? [
     ] : []),
 ].join(',')));
 
+const defaultTurnstileHostnames = [
+    new URL(publicSiteOrigin).hostname,
+    ...(!production ? ['localhost', '127.0.0.1'] : []),
+];
+
 export const security = {
     allowedOrigins,
     trustProxyHops: readInteger('TRUST_PROXY_HOPS', production ? 1 : 0, 8),
     swaggerEnabled: !production,
+    apiRateLimitPerMin: readInteger('API_RATE_LIMIT_PER_MIN', 120, 2_000),
     contactEmailDailyLimit: readInteger('CONTACT_EMAIL_DAILY_LIMIT', 80, 10_000),
     dashboardUrl: new URL('/admin/messages', publicSiteOrigin).href,
+    turnstileHostnames: new Set(parseHostnames(
+        process.env.TURNSTILE_HOSTNAMES ?? defaultTurnstileHostnames.join(','),
+        !production,
+    )),
 };

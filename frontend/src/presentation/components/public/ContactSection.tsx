@@ -8,17 +8,20 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { publicAxiosClient } from '../../../infrastructure/api/axiosClient';
 import { SectionReveal } from './SectionReveal';
+import { TurnstileWidget } from './TurnstileWidget';
 import styles from './ContactSection.module.css';
 
 const limits = { name: 100, email: 254, subject: 200, content: 1000 };
 const contactEmail = 'cristianchoacalo@gmail.com';
-const defaultValues = { name: '', email: '', subject: '', content: '' };
+const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() || '';
+const defaultValues = { name: '', email: '', subject: '', content: '', website: '' };
 
 const contactSchema = z.object({
   name: z.string().trim().min(1, 'Escribe tu nombre').max(limits.name, `Usa hasta ${limits.name} caracteres`),
   email: z.string().trim().email('Escribe un correo válido').max(limits.email, `Usa hasta ${limits.email} caracteres`),
   subject: z.string().trim().min(5, 'Escribe un asunto de al menos 5 caracteres').max(limits.subject, `Usa hasta ${limits.subject} caracteres`),
   content: z.string().trim().min(10, 'Escribe un mensaje de al menos 10 caracteres').max(limits.content, `Usa hasta ${limits.content} caracteres`),
+  website: z.string().max(200).optional(),
 });
 
 type ContactFormData = z.infer<typeof contactSchema>;
@@ -26,14 +29,24 @@ type Notification = 'accepted' | 'failed' | 'disabled';
 
 export const ContactSection = () => {
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileResetKey, setTurnstileResetKey] = useState(0);
   const { control, register, handleSubmit, reset, formState: { errors, isSubmitting } } = useForm<ContactFormData>({
     defaultValues,
     resolver: zodResolver(contactSchema),
   });
   const messageLength = useWatch({ control, name: 'content' }).length;
 
-  const onSubmit = async ({ name, email, subject, content }: ContactFormData) => {
+  const onSubmit = async ({ name, email, subject, content, website }: ContactFormData) => {
     setFeedback(null);
+
+    if (turnstileSiteKey && !turnstileToken) {
+      setFeedback({
+        type: 'error',
+        text: 'Completa la verificación de seguridad antes de enviar.',
+      });
+      return;
+    }
 
     try {
       const { data } = await publicAxiosClient.post<{ notification?: Notification }>('/messages', {
@@ -41,6 +54,8 @@ export const ContactSection = () => {
         senderEmail: email,
         subject,
         content,
+        ...(website ? { website } : {}),
+        ...(turnstileSiteKey ? { turnstileToken } : {}),
       });
       reset();
       setFeedback({
@@ -50,13 +65,21 @@ export const ContactSection = () => {
           : 'Recibí tu mensaje. Gracias por escribirme.',
       });
     } catch (error) {
-      const limited = isAxiosError(error) && error.response?.status === 429;
-      setFeedback({
-        type: 'error',
-        text: limited
-          ? 'Espera unos minutos antes de enviar otro mensaje.'
-          : 'No se pudo confirmar la recepción. Intenta de nuevo o usa el correo directo.',
-      });
+      const status = isAxiosError(error) ? error.response?.status : undefined;
+      const timedOut = isAxiosError(error) && error.code === 'ECONNABORTED';
+      const text = status === 429
+        ? 'Espera unos minutos antes de enviar otro mensaje.'
+        : status === 403
+          ? 'No pudimos validar la verificación de seguridad. Intenta de nuevo.'
+          : timedOut
+            ? 'La solicitud tardó demasiado. Intenta de nuevo en unos momentos.'
+            : 'No se pudo confirmar la recepción. Intenta de nuevo o usa el correo directo.';
+      setFeedback({ type: 'error', text });
+    } finally {
+      if (turnstileSiteKey) {
+        setTurnstileToken('');
+        setTurnstileResetKey((value) => value + 1);
+      }
     }
   };
 
@@ -125,6 +148,27 @@ export const ContactSection = () => {
                 <span className={styles.counter} aria-hidden="true">{messageLength} / {limits.content}</span>
               </div>
             </div>
+
+            <div className={styles.honeypot} aria-hidden="true">
+              <label htmlFor="contact-website">Sitio web</label>
+              <input id="contact-website" type="text" tabIndex={-1} autoComplete="off" {...register('website')} />
+            </div>
+
+            {turnstileSiteKey && (
+              <div className={styles.turnstileWrap}>
+                <TurnstileWidget
+                  siteKey={turnstileSiteKey}
+                  onToken={setTurnstileToken}
+                  resetSignal={turnstileResetKey}
+                  onError={() => {
+                    setFeedback({
+                      type: 'error',
+                      text: 'No se pudo cargar la verificación de seguridad. Recarga la página o usa el correo directo.',
+                    });
+                  }}
+                />
+              </div>
+            )}
 
             <div className={styles.actions}>
               <button type="submit" className={`portfolio-button ${styles.submit}`} disabled={isSubmitting}>

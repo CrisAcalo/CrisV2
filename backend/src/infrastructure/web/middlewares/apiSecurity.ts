@@ -39,6 +39,8 @@ export const apiSecurity: RequestHandler = (req, res, next) => {
             || (req.method !== 'GET' && req.method !== 'HEAD')
             || sensitivePrefixes.some(prefix => path === prefix || path.startsWith(prefix + '/'))) {
             res.set('Cache-Control', 'private, no-store');
+        } else if ((req.method === 'GET' || req.method === 'HEAD') && path !== '/api/health' && req.query.deleted !== 'true') {
+            res.set('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
         }
     }
 

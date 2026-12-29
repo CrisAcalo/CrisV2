@@ -3,6 +3,7 @@ import { MessageController } from '../controllers/MessageController';
 import { MessageUseCases } from '../../../application/use-cases/MessageUseCases';
 import { PrismaMessageRepository } from '../../database/prisma/PrismaMessageRepository';
 import { validateRequest } from '../middlewares/validateRequest';
+import { rejectContactHoneypot, verifyContactTurnstile } from '../middlewares/verifyContactTurnstile';
 import { createMessageSchema, updateMessageSchema, getMessageByIdSchema, deleteMessageSchema } from '../middlewares/validators/message.validator';
 import { authGuard, requireRole } from '../middlewares/authGuard';
 
@@ -89,7 +90,7 @@ const messageController = new MessageController(messageUseCases);
  *       400:
  *         description: Validation Error
  */
-router.post('/', validateRequest(createMessageSchema), messageController.createMessage);
+router.post('/', validateRequest(createMessageSchema), rejectContactHoneypot, verifyContactTurnstile, messageController.createMessage);
 
 // Protected Routes (Admin Only)
 const requireAdmin = requireRole('ADMIN');
