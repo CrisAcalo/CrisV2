@@ -4,10 +4,11 @@ import type { Project } from '../../../domain/entities';
 import { projectPath } from '../../utils/projectPath';
 import { canOptimizeProjectImage } from '../../utils/projectImageOptimization';
 import { collectProjectImages } from '../../utils/publicHttpUrl';
-import { hasSimulatedSensitiveData, SIMULATED_DATA_DISCLAIMER_SHORT } from '../../utils/projectMediaHints';
+import { hasSimulatedSensitiveData } from '../../utils/projectMediaHints';
 import { resolveProjectStatus } from '../../utils/projectStatus';
+import { PrimaryProjectGallery } from './PrimaryProjectGallery';
 import { ProjectPreview } from './ProjectPreview';
-import { ProjectLinks } from './ProjectContent';
+import { ProjectLinks, ProjectTechnologies } from './ProjectContent';
 import { TechnologyIcon } from './TechnologyIcon';
 import styles from './ProjectCard.module.css';
 
@@ -35,62 +36,52 @@ function CompactTechList({ skills, limit }: { skills?: Project['skills']; limit:
 
 export function ProjectPrimaryCard({ project }: { project: Project }) {
   const images = collectProjectImages(project.imageUrl, project.galleryUrls, project.hiddenGalleryUrls);
-  const imageUrl = images[0] ?? null;
   const hasCaseStudy = Boolean(project.hasCaseStudy || project.caseStudy);
 
   return (
     <article
       id={`proyecto-${project.id}`}
-      className={styles.primaryCard}
+      className={styles.primaryShowcase}
       tabIndex={-1}
       data-project-featured="true"
       data-project-status="PRIMARY"
     >
-      <div className={styles.primaryBody}>
-        <h3 className={styles.primaryTitle}>
-          <Link href={projectPath(project.id)} prefetch={false} className={styles.titleLink}>
-            {project.title}
-          </Link>
-        </h3>
+      <div className={styles.primaryHeader}>
+        <div className={styles.primaryLead}>
+          <h3 className={styles.primaryTitle}>
+            <Link href={projectPath(project.id)} prefetch={false} className={styles.titleLink}>
+              {project.title}
+            </Link>
+          </h3>
 
-        {project.description?.trim() && (
-          <p className={styles.primaryDesc}>{project.description}</p>
-        )}
+          <div className={styles.primaryActions}>
+            <Link
+              href={projectPath(project.id)}
+              prefetch={false}
+              className={`portfolio-link ${styles.primaryCta}`}
+              aria-label={`${hasCaseStudy ? 'Ver caso de estudio' : 'Ver proyecto'}: ${project.title}`}
+            >
+              {hasCaseStudy ? 'Ver caso de estudio' : 'Ver proyecto'}
+              <ArrowUpRight size={17} aria-hidden="true" />
+            </Link>
+            <ProjectLinks project={project} />
+          </div>
+        </div>
 
-        <CompactTechList skills={project.skills} limit={6} />
-
-        {hasSimulatedSensitiveData(images) && (
-          <p className={styles.privacyNote} role="note" data-testid="simulated-data-disclaimer">
-            <ShieldCheck size={14} className={styles.privacyIcon} aria-hidden="true" />
-            <span>{SIMULATED_DATA_DISCLAIMER_SHORT}</span>
-          </p>
-        )}
-
-        <div className={styles.primaryFooter}>
-          <Link
-            href={projectPath(project.id)}
-            prefetch={false}
-            className="portfolio-button"
-            aria-label={`${hasCaseStudy ? 'Ver caso de estudio' : 'Ver proyecto'}: ${project.title}`}
-          >
-            {hasCaseStudy ? 'Ver caso de estudio' : 'Ver proyecto'}
-            <ArrowUpRight size={16} aria-hidden="true" />
-          </Link>
-          <ProjectLinks project={project} />
+        <div className={styles.primarySummary}>
+          {project.description?.trim() && (
+            <p className={styles.primaryDesc}>{project.description}</p>
+          )}
+          <ProjectTechnologies skills={project.skills} />
         </div>
       </div>
 
-      {imageUrl && (
-        <div className={styles.primaryMedia}>
-          <ProjectPreview
-            key={imageUrl}
-            src={imageUrl}
-            gallery={images}
-            title={project.title}
-            optimized={canOptimizeProjectImage(imageUrl)}
-            sizes="(min-width: 1200px) 40rem, (min-width: 900px) 52vw, 94vw"
-          />
-        </div>
+      {images.length > 0 && (
+        <PrimaryProjectGallery
+          images={images}
+          title={project.title}
+          showPrivacyNotice={hasSimulatedSensitiveData(images)}
+        />
       )}
     </article>
   );

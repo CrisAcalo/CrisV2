@@ -1,27 +1,58 @@
-.primaryCard {
+.primaryShowcase {
   display: grid;
-  gap: clamp(1.15rem, 2.8vw, 2rem);
-  padding: clamp(1.1rem, 2.5vw, 1.65rem);
-  border: 1px solid color-mix(in srgb, var(--portfolio-action) 42%, var(--portfolio-line));
-  border-radius: .85rem;
-  background:
-    radial-gradient(circle at 12% 0%, color-mix(in srgb, var(--portfolio-action) 10%, transparent), transparent 55%),
-    color-mix(in srgb, var(--surface-raised) 62%, var(--bg));
+  gap: clamp(1.15rem, 2.4vw, 1.65rem);
+  min-width: 0;
+  padding-block: clamp(1.35rem, 2.8vw, 2rem);
+  border-top: 1px solid var(--portfolio-line);
+  border-bottom: 1px solid var(--portfolio-line);
   scroll-margin-top: 6.25rem;
 }
 
+.primaryHeader {
+  display: grid;
+  gap: clamp(1rem, 2.4vw, 2rem);
+  min-width: 0;
+}
+
+.primaryLead {
+  min-width: 0;
+}
+
+.primarySummary {
+  min-width: 0;
+}
+
 @media (min-width: 900px) {
-  .primaryCard {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1.28fr);
-    align-items: center;
+  .primaryHeader {
+    grid-template-columns: minmax(0, .92fr) minmax(0, 1.38fr);
+    align-items: start;
+    gap: clamp(1.5rem, 3.5vw, 3rem);
+  }
+
+  .primarySummary {
+    padding-left: clamp(1.25rem, 3vw, 2.25rem);
+    border-left: 1px solid var(--portfolio-line);
   }
 }
 
-.primaryBody {
+.primaryTitle {
+  margin: 0;
+  font: 600 clamp(2rem, 3.8vw, 3.1rem) / .98 var(--portfolio-display-font), var(--font-inter), sans-serif;
+  letter-spacing: -.03em;
+  color: var(--portfolio-ink);
+  text-wrap: balance;
+}
+
+.primaryActions {
   display: flex;
-  flex-direction: column;
-  gap: .75rem;
-  min-width: 0;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem 1.25rem;
+  margin-top: .85rem;
+}
+
+.primaryCta {
+  font-size: .95rem;
 }
 
 .featuredBadge {
@@ -39,13 +70,6 @@
   letter-spacing: .01em;
 }
 
-.primaryTitle {
-  font: 650 clamp(1.5rem, 2.6vw, 2.15rem) / 1.12 var(--portfolio-display-font), var(--font-inter), sans-serif;
-  letter-spacing: -.03em;
-  color: var(--portfolio-ink);
-  text-wrap: balance;
-}
-
 .titleLink {
   color: inherit;
   text-decoration: none;
@@ -57,29 +81,16 @@
 }
 
 .primaryDesc {
-  display: -webkit-box;
-  -webkit-line-clamp: 5;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
+  max-width: 68ch;
+  margin: 0;
   color: var(--portfolio-copy);
-  font-size: .9375rem;
-  line-height: 1.62;
+  font-size: .96rem;
+  line-height: 1.72;
+  white-space: pre-line;
 }
 
-.primaryFooter {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: .65rem 1.15rem;
-  margin-top: .25rem;
-}
-
-.primaryMedia {
-  min-width: 0;
-}
-
-.primaryMedia > :global(.portfolio-project-media) {
-  border-radius: .6rem;
+.primarySummary :global(.portfolio-tech-list) {
+  margin-top: 1rem;
 }
 
 /* ─── Grid Cards ──────────────────────────────────────────────────────────── */
@@ -186,26 +197,14 @@
   font-variant-numeric: tabular-nums;
 }
 
-.privacyNote,
 .privacyNoteCompact {
   display: flex;
   align-items: center;
   gap: .4rem;
   margin: 0;
   color: var(--portfolio-muted);
-  font-size: .75rem;
-  line-height: 1.35;
-}
-
-.privacyNote {
-  padding: .42rem .65rem;
-  border: 1px solid color-mix(in srgb, var(--portfolio-action) 26%, var(--portfolio-line));
-  border-radius: .45rem;
-  background: color-mix(in srgb, var(--portfolio-action) 6%, var(--portfolio-input));
-}
-
-.privacyNoteCompact {
   font-size: .72rem;
+  line-height: 1.35;
 }
 
 .privacyIcon {

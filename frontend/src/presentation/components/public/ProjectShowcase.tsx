@@ -10,17 +10,11 @@ import {
   isLikelyPortraitProjectImage,
   SIMULATED_DATA_DISCLAIMER_FULL,
 } from '../../utils/projectMediaHints';
+import { formatCaptureLabel } from '../../utils/formatCaptureLabel';
 import { ProjectPreview } from './ProjectPreview';
 import styles from './ProjectShowcase.module.css';
 
 export type ProjectChapter = { id: string; title: string; text: string };
-
-function formatCaptureLabel(url: string, index: number): string {
-  const filename = url.split('/').pop()?.replace(/\.[a-z0-9]+$/i, '') ?? '';
-  const cleaned = filename.replace(/^\d+-/, '').replace(/-/g, ' ').trim();
-  if (!cleaned) return `Captura ${index + 1}`;
-  return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
-}
 
 export function ProjectShowcase({
   chapters,
