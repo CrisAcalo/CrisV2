@@ -175,6 +175,7 @@ const PORTFOLIO_PROJECTS: PortfolioProjectSeed[] = [
             '/projects/uniblock-cms-portal/01-portal-publico.webp',
             '/projects/uniblock-cms-portal/02-elecciones-directiva.webp',
             '/projects/uniblock-cms-portal/03-cms-productos.webp',
+            '/projects/uniblock-cms-portal/07-cms-edicion-producto.webp',
             '/projects/uniblock-cms-portal/04-cms-requisitos.webp',
             '/projects/uniblock-cms-portal/05-cms-multimedia.webp',
             '/projects/uniblock-cms-portal/06-cms-acrapidos.webp',

@@ -15,13 +15,13 @@ Este documento registra el alcance aprobado de proyectos para poblar **CrisV2**,
   - **Contenedor adaptable para apps móviles (`portrait`):** `ProjectPreview` y `ProjectShowcase` detectan automáticamente capturas verticales (`naturalHeight > naturalWidth * 1.15`, con hint SSR libre de CLS en `projectMediaHints.ts`) y renderizan un marco móvil centrado tipo dispositivo con miniaturas verticales (`9/16`) y controles laterales sin solapamiento.
   - **Aviso visible de datos ficticios / privacidad:** `ProjectShowcase`, las tarjetas de `ProjectsSection` y el pie del lightbox muestran un aviso institucional con icono `ShieldCheck` en todos los proyectos con pantallas financieras, empresariales, médicas/CRM o académicas, aclarando que los datos mostrados son 100 % ficticios y que ningún dato real de personas o entidades fue comprometido.
   - **Panel administrativo:** `ProjectFormModal` + `ProjectGalleryEditor` incluyen un editor visual horizontal con vista previa ampliada, navegación lateral (`Anterior`/`Siguiente`), **modo pantalla casi completa (`Ampliar` / `Esc`)** sobre `<dialog>`, tira desplazable de miniaturas, **reordenamiento con drag and drop**, **mostrar/ocultar individualmente con el ícono de ojo** vía `hiddenGalleryUrls`, selección de portada con estrella y eliminación.
-- **Optimización WebP:** Las **82 capturas** finales fueron optimizadas con `sharp` a `.webp` (`quality: 84`, ancho máximo `1920px`, sin ampliar capturas móviles), con un peso total de **~7.0 MB** bajo `frontend/public/projects/<slug>/`.
+- **Optimización WebP:** Las **83 capturas** finales fueron optimizadas con `sharp` a `.webp` (`quality: 84`, ancho máximo `1920px`, sin ampliar capturas móviles), con un peso total de **~7.1 MB** bajo `frontend/public/projects/<slug>/`.
 - **Caso de estudio:** Todos los proyectos incluyen los 4 capítulos de `Project.caseStudy` (`problem`, `contribution`, `decision`, `outcome`, ≤ 1500 caracteres cada uno).
 - **Proyecto destacado (`isFeatured: true`):** **ECLIPTTICA — Módulos CRM IA y Prospección** encabeza la portada y activa el showcase interactivo con scroll.
 
 ---
 
-## 2. Inventario Final de Proyectos Poblados (14 proyectos · 82 capturas WebP)
+## 2. Inventario Final de Proyectos Poblados (14 proyectos · 83 capturas WebP)
 
 ### Excluidos en esta etapa
 - **Evaluar:** no incluido por el momento.
@@ -35,7 +35,7 @@ Este documento registra el alcance aprobado de proyectos para poblar **CrisV2**,
 | **COAC UNIBLOCK — Gestión y Auditoría de Cheques** (`uniblock-cheques`) | 4 | Bandeja de cheques, perfil/detalle, chequeras/auditoría y búsqueda global con los 6 grupos / 22 estados. *(Excluye login/importador CSV previos).* | Catálogos puros sin PII (bancos, sedes, estados, grupos, roles/permisos) + seed sintético en contenedor Docker aislado (fuente `:ro`). |
 | **COAC UNIBLOCK — Recaudación Eléctrica CISNERGIA (SOAP/SAP)** (`uniblock-recaudaciones`) | 5 | Consulta CISNERGIA con planilla eléctrica simulada cargada y lista para cobro, cierre de caja multi-grupos, detalle con contador regresivo `16:59`, tabla completa de pagos/reversos y comprobante imprimible. *(Excluye módulos Municipio/BCE legacy).* | Stub SOAP sintético en contenedor efímero + seed sintético de empresas, grupos, pagos/reversos y bitácora JSON en PHP 7.4 + MySQL 8 (fuente `:ro`). |
 | **COAC UNIBLOCK — Control de Mora y Provisiones SEPS** (`uniblock-mora-riesgos`) | 5 | Provisiones de cartera, matriz interactiva SEPS (`Resolucion2022`), bandeja de mora con alertas `INCUMPLIDO`, detalle del crédito con historial cronológico enriquecido de visitas/planificaciones y vista previa de evidencia sintética de prueba, y reporte `FECHA VENCIDA`. *(Excluye resto de módulos de intranet).* | Seeder normativo `PorcentajesCalificaciones` + cartera e imágenes de actas sintéticas de prueba en contenedor PHP 7.4 + MySQL 8 (fuente `:ro`). |
-| **COAC UNIBLOCK — Portal Web, CMS Multinivel y Elecciones** (`uniblock-cms-portal`) | 6 | Portal institucional público, formulario `/Elecciones`, CMS de productos multinivel, requisitos, multimedia y accesos rápidos. *(Excluye cotizadores JS previos).* | Roles base sin PII + seed sintético de catálogo/contenidos sobre contenedor PHP 7.4 + MySQL 8 (fuente `:ro`). |
+| **COAC UNIBLOCK — Portal Web, CMS Multinivel y Elecciones** (`uniblock-cms-portal`) | 7 | Portal institucional público, formulario `/Elecciones`, CMS de productos multinivel y **edición de producto con subproductos**, requisitos, multimedia y accesos rápidos. *(Excluye cotizadores JS previos).* | Roles base sin PII + seed sintético de catálogo/contenidos sobre contenedor PHP 7.4 + MySQL 8 (fuente `:ro`). |
 
 ### B. Públicos (GitHub)
 
@@ -64,7 +64,7 @@ El script [`backend/scripts/populate-portfolio-projects.ts`](../backend/scripts/
 
 ```bash
 # Desde backend/
-# 1) Validación en seco (verifica esquemas Zod y existencia de los 82 .webp en disco)
+# 1) Validación en seco (verifica esquemas Zod y existencia de los 83 .webp en disco)
 npm run projects:populate
 
 # 2) Aplicación idempotente sobre DATABASE_URL (local o Neon)
@@ -75,8 +75,8 @@ npm run projects:populate -- --apply --remove-demo
 ```
 
 ### Estado de ejecución (2026-12-28)
-- [x] **Fase 1–3 y pulido visual:** 82 capturas generadas y verificadas visualmente sin PII en los 14 proyectos (incluyendo las 25 vistas de ECLIPTTICA con menú completo, dashboard, conversación IA en Inbox, perfil IA, todas las pestañas de Agente, módulo completo de Catálogos Globales + SchemaEditor + formulario dinámico, guiones/PDF y Asistente IG en sus 3 alcances; planilla CISNERGIA simulada; historial + evidencia de prueba en Mora; panel visual paralelo en `relevo`; y flujo de Docente Calificador en `ExamenComplexivo`).
-- [x] **Optimización:** 82 WebP (**~7.0 MB**) en `frontend/public/projects/`.
+- [x] **Fase 1–3 y pulido visual:** 83 capturas generadas y verificadas visualmente sin PII en los 14 proyectos (incluyendo las 25 vistas de ECLIPTTICA con menú completo, dashboard, conversación IA en Inbox, perfil IA, todas las pestañas de Agente, módulo completo de Catálogos Globales + SchemaEditor + formulario dinámico, guiones/PDF y Asistente IG en sus 3 alcances; planilla CISNERGIA simulada; historial + evidencia de prueba en Mora; edición de producto multinivel en Portal CMS UNIBLOCK; panel visual paralelo en `relevo`; y flujo de Docente Calificador en `ExamenComplexivo`).
+- [x] **Optimización:** 83 WebP (**~7.1 MB**) en `frontend/public/projects/`.
 - [x] **Extensión full-stack y UX:** migraciones `20261228000000_add_project_gallery_urls` y `20261229000000_add_project_hidden_gallery_urls`, API con filtrado público y visibilidad por imagen en Admin (`ProjectFormModal` + `ProjectGalleryEditor` horizontal con drag and drop y vista ampliada a pantalla casi completa), validador Zod (30 imágenes), Swagger, galería + lightbox, marco adaptable móvil (`portrait`) y aviso de privacidad de datos ficticios.
 - [x] **Verificación local y auditoría:** `npm audit --audit-level=high` con 0 vulnerabilidades en frontend (0 high/critical en backend), `tsc`, `eslint`, tests de integración de `galleryUrls` y `hiddenGalleryUrls`, `next build` y prueba E2E headless interactiva con 0 errores JS y 0 imágenes rotas.
-- [x] **Sincronización Neon producción:** los 14 proyectos (82 capturas) y migraciones sincronizados de forma aditiva en Neon preservando `User`, `Experience`, `Education`, `Certificate` y `Message` intactos.
+- [x] **Sincronización Neon producción:** los 14 proyectos (83 capturas) y migraciones sincronizados de forma aditiva en Neon preservando `User`, `Experience`, `Education`, `Certificate` y `Message` intactos.
