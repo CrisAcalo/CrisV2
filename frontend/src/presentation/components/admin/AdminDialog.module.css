@@ -292,6 +292,157 @@ textarea.control { resize: vertical; }
   transition: opacity 150ms ease, filter 150ms ease;
 }
 
+.galleryPreviewZoomTrigger {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  max-width: 100%;
+  max-height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: zoom-in;
+}
+
+.galleryPreviewZoomTriggerExpanded {
+  width: 100%;
+  height: 100%;
+  cursor: zoom-out;
+}
+
+.galleryExpandCornerBtn {
+  position: absolute;
+  top: .55rem;
+  right: .65rem;
+  z-index: 2;
+  display: inline-grid;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--admin-border, var(--surface-border));
+  border-radius: .4rem;
+  background: var(--admin-surface, var(--surface));
+  color: var(--admin-ink, var(--text-primary));
+  box-shadow: 0 2px 8px rgba(2, 6, 23, .2);
+  cursor: pointer;
+  transition: border-color 150ms ease, color 150ms ease;
+}
+
+.galleryExpandCornerBtn:hover {
+  border-color: var(--admin-accent, var(--accent));
+  color: var(--admin-accent, var(--accent));
+}
+
+.galleryExpandedPlaceholder {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  padding: 1rem;
+  border: 1px dashed var(--admin-border, var(--surface-border));
+  border-radius: .5rem;
+  background: var(--admin-subtle, var(--surface-raised));
+}
+
+.galleryExpandedDialog {
+  position: fixed;
+  inset: 0;
+  width: min(calc(100vw - 1.5rem), 94rem);
+  height: min(calc(100dvh - 1.5rem), 66rem);
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--admin-border, var(--surface-border));
+  border-radius: .85rem;
+  background: var(--admin-surface, var(--surface));
+  color: var(--admin-ink, var(--text-primary));
+  box-shadow: 0 28px 84px rgba(2, 6, 23, .55);
+}
+
+.galleryExpandedDialog::backdrop {
+  background: rgba(5, 11, 22, .78);
+  backdrop-filter: blur(4px);
+}
+
+.galleryExpandedShell {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+
+.galleryExpandedHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .75rem;
+  padding: .75rem 1.15rem;
+  border-bottom: 1px solid var(--admin-border, var(--surface-border));
+  background: var(--admin-surface, var(--surface));
+  flex: none;
+}
+
+.galleryExpandedHeading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .6rem;
+  min-width: 0;
+}
+
+.galleryExpandedHeading h3 {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 650;
+  color: var(--admin-ink, var(--text-primary));
+}
+
+.galleryExpandedBody {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  padding: .85rem 1.1rem 1rem;
+}
+
+.galleryWorkspaceExpanded {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: .75rem;
+}
+
+.galleryPreviewStageExpanded {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.galleryPreviewMediaExpanded {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+  padding: 1rem 4rem;
+}
+
+.galleryPreviewImgExpanded {
+  max-width: 100%;
+  max-height: 100%;
+  height: auto;
+  width: auto;
+}
+
+.galleryCardExpanded {
+  width: 11.25rem;
+}
+
 .galleryPreviewImgHidden {
   opacity: .62;
   filter: grayscale(.65);

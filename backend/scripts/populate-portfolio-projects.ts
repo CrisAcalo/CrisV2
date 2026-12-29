@@ -30,7 +30,7 @@ const PORTFOLIO_PROJECTS: PortfolioProjectSeed[] = [
         slug: 'eclipttica-crm',
         title: 'ECLIPTTICA — Módulos CRM IA y Prospección',
         description:
-            'Proyecto insignia desarrollado sobre un CRM SaaS multicanal en producción: diseñé e implementé end-to-end un ecosistema de automatización comercial con IA compuesto por un motor de Agentes IA multi-proveedor (memoria persistente por contacto, prompts versionados por capas, catálogos globales, enrutamiento ponderado y agendamiento bidireccional en Google Calendar), un módulo multimodal de Instagram Intelligence (Score Viral, análisis de reels, generador de guiones exportables a PDF/Word y asistente IA contextual por proyecto, perfil o video) y un motor de prospección B2B con importación SuperCias y mapa radial Leaflet.',
+            'Proyecto insignia desarrollado sobre un CRM SaaS multicanal en producción: diseñé e implementé end-to-end un ecosistema comercial con IA compuesto por un motor de Agentes IA multi-proveedor (memoria persistente por contacto, prompts versionados por capas, enrutamiento ponderado y Google Calendar), un módulo completo de Catálogos Globales multi-vertical con editor visual de esquemas dinámicos y formularios autogenerados como fuente de verdad, Instagram Intelligence multimodal (Score Viral, guiones exportables a PDF/Word y asistente IA por proyecto/perfil/video) y prospección B2B con SuperCias y Leaflet.',
         imageUrl: '/projects/eclipttica-crm/01-dashboard-analytics.webp',
         galleryUrls: [
             '/projects/eclipttica-crm/01-dashboard-analytics.webp',
@@ -40,6 +40,10 @@ const PORTFOLIO_PROJECTS: PortfolioProjectSeed[] = [
             '/projects/eclipttica-crm/03-agente-metricas-runs.webp',
             '/projects/eclipttica-crm/11-agente-prompts-capas.webp',
             '/projects/eclipttica-crm/12-agente-catalogos.webp',
+            '/projects/eclipttica-crm/22-catalogos-globales.webp',
+            '/projects/eclipttica-crm/23-catalogo-items-detalle.webp',
+            '/projects/eclipttica-crm/24-catalogo-editor-campos-schema.webp',
+            '/projects/eclipttica-crm/25-catalogo-item-formulario-dinamico.webp',
             '/projects/eclipttica-crm/13-agente-canal-pipeline.webp',
             '/projects/eclipttica-crm/14-agente-enrutamiento-asesores.webp',
             '/projects/eclipttica-crm/15-agente-reglas-pausa.webp',
@@ -63,13 +67,13 @@ const PORTFOLIO_PROJECTS: PortfolioProjectSeed[] = [
         skills: ['TypeScript', 'Node.js', 'React.js', 'PostgreSQL', 'Tailwind CSS', 'FFmpeg', 'Leaflet', 'Gemini', 'n8n'],
         caseStudy: {
             problem:
-                'El CRM base gestionaba mensajería multicanal pero dependía de atención 100 % manual: los leads de WhatsApp e Instagram se enfriaban fuera de horario, no existía perfilamiento estructurado ni memoria comercial por cliente, las citas se coordinaban sin control de disponibilidad real y los equipos de marketing y ventas trabajaban a ciegas en hojas dispersas para analizar competencia en Instagram o prospectar empresas locales.',
+                'El CRM base gestionaba mensajería multicanal pero dependía de atención 100 % manual: los leads de WhatsApp e Instagram se enfriaban fuera de horario, la oferta comercial (propiedades, servicios, cursos, promociones y productos) vivía en hojas dispersas sin esquema ni fuente única de verdad, las citas se coordinaban sin disponibilidad real y los equipos operaban a ciegas para analizar competencia en Instagram o prospectar empresas.',
             contribution:
-                'Arquitecté y construí de extremo a extremo (migraciones SQL, servicios backend, workers asíncronos y UI React) cinco módulos propios: (1) Motor de Agentes IA (OpenAI, Gemini y Anthropic) con prompts versionados por capas, transcripción de notas de voz vía Whisper, catálogos globales como fuente de verdad, perfil/memoria estructurada por contacto, reglas de pausa por intervención humana o etapa del pipeline, enrutamiento ponderado de asesores y panel de telemetría de ejecuciones; (2) Integración OAuth bidireccional con Google Calendar y recordatorios automatizados por WhatsApp; (3) Dashboard global de asignaciones y cartera por asesor; (4) Instagram Intelligence con pipeline FFmpeg + Whisper + Gemini Vision, Score Viral ponderado, matriz de cuadrantes por perfil, generador de guiones con exportación nativa a PDF/Word y asistente IA contextualizable al proyecto completo, a un perfil o a un reel específico; y (5) Base de Clientes B2B con importador SuperCias CIIU y búsqueda georreferenciada con Google Places + Leaflet.',
+                'Arquitecté y construí de extremo a extremo (migraciones SQL, API backend, workers asíncronos y UI React) seis módulos propios: (1) Motor de Agentes IA (OpenAI, Gemini y Anthropic) con prompts versionados por capas, transcripción Whisper, memoria estructurada por contacto, reglas de pausa, enrutamiento ponderado y telemetría de runs; (2) Módulo completo de Catálogos Globales multi-vertical (Propiedades, Servicios, Promociones, Cursos, Casos Legales y Productos) con editor visual de campos/esquemas dinámicos (texto, número, selector, fecha, booleano, tags y columnas en tabla), auto-derivación de esquema y formularios dinámicos conectados a los Agentes IA; (3) Integración OAuth bidireccional con Google Calendar y recordatorios WhatsApp; (4) Dashboard global de asignaciones y cartera; (5) Instagram Intelligence (FFmpeg + Whisper + Gemini Vision, Score Viral, guiones exportables a PDF/Word y asistente IA por proyecto, perfil o video); y (6) Base de Clientes B2B con importador SuperCias CIIU y mapa radial Leaflet.',
             decision:
-                'Desacoplé el runtime de agentes mediante contratos JSON deterministas, debounce configurable para agrupar ráfagas de mensajes y memoria incremental por contacto separada del historial de chat, evitando alucinaciones de precios mediante consultas controladas a Catálogos Globales y previniendo dobles reservas con verificación de disponibilidad en Google Calendar. Para Instagram Intelligence y prospección masiva aislé el procesamiento multimedia (FFmpeg/Whisper/Vision) y scraping en trabajos asíncronos con trazabilidad por ejecución, y construí la exportación PDF/DOCX de guiones directamente en cliente con línea de tiempo y notas de producción listas para grabación.',
+                'Modelé los Catálogos Globales con atributos flexibles en JSONB gobernados por un esquema editable por catálogo (`PATCH /api/catalogs/:id/schema`), con derivación automática de campos y preservación de claves huérfanas, soportando múltiples industrias sin migraciones rígidas y eliminando alucinaciones de precios en los Agentes IA. En el runtime desacoplé el flujo con contratos JSON deterministas, debounce de ráfagas, memoria incremental por contacto y verificación de Google Calendar; y en Instagram Intelligence aislé el procesamiento multimedia en trabajos asíncronos con exportación PDF/DOCX nativa en cliente.',
             outcome:
-                'Transformó un CRM reactivo en una plataforma comercial inteligente end-to-end capaz de atender, perfilar, cotizar, agendar citas y transferir leads calificados de forma autónoma con observabilidad completa de latencia, tokens e intenciones. Paralelamente, unificó en el mismo ecosistema la inteligencia creativa de contenido (del análisis viral y consultas al asistente IA hasta el guion descargable en PDF) y la prospección B2B georreferenciada lista para alimentar pipelines y campañas.',
+                'Transformó un CRM reactivo en una plataforma comercial inteligente end-to-end: las empresas administran inventarios y servicios con esquemas propios sin código, mientras los Agentes IA atienden, perfilan, cotizan con datos reales de Catálogos Globales, agendan citas y escalan leads calificados con observabilidad total. En paralelo, unificó inteligencia creativa de contenido (del análisis viral al guion PDF) y prospección B2B georreferenciada lista para activar pipelines.',
         },
     },
     {
@@ -566,12 +570,22 @@ async function main() {
 
                 const existing = await tx.project.findFirst({ where: { title: proj.title } });
                 if (existing) {
+                    const existingSet = new Set(existing.galleryUrls);
+                    const seedSet = new Set(proj.galleryUrls);
+                    const preserved = existing.galleryUrls.filter((url) => seedSet.has(url) || url.startsWith('http'));
+                    const added = proj.galleryUrls.filter((url) => !existingSet.has(url));
+                    const mergedGalleryUrls = preserved.length > 0 ? [...preserved, ...added] : proj.galleryUrls;
+                    const mergedImageUrl =
+                        existing.imageUrl && (seedSet.has(existing.imageUrl) || existing.imageUrl.startsWith('http'))
+                            ? existing.imageUrl
+                            : proj.imageUrl;
+
                     await tx.project.update({
                         where: { id: existing.id },
                         data: {
                             description: proj.description,
-                            imageUrl: proj.imageUrl,
-                            galleryUrls: proj.galleryUrls,
+                            imageUrl: mergedImageUrl,
+                            galleryUrls: mergedGalleryUrls,
                             repoUrl: proj.repoUrl,
                             liveUrl: proj.liveUrl,
                             isPublished: proj.isPublished,
