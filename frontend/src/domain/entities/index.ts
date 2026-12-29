@@ -28,6 +28,8 @@ export interface ProjectCaseStudy {
     outcome?: string;
 }
 
+export type ProjectStatus = 'DRAFT' | 'PUBLISHED' | 'FEATURED' | 'PRIMARY';
+
 export interface Project {
     id: string;
     title: string;
@@ -38,6 +40,7 @@ export interface Project {
     skills: SkillRef[];
     repoUrl?: string | null;
     liveUrl?: string | null;
+    status?: ProjectStatus;
     isPublished: boolean;
     isFeatured?: boolean;
     hasCaseStudy?: boolean;

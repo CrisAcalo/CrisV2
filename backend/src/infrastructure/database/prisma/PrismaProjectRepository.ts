@@ -1,7 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma } from './client';
 import { IProjectRepository, ProjectWrite } from '../../../domain/repositories/IProjectRepository';
-import { Project, ProjectCaseStudy } from '../../../domain/entities';
+import { Project, ProjectCaseStudy, ProjectStatus } from '../../../domain/entities';
 import { BadRequestError } from '../../../domain/errors/AppError';
 
 const WITH_SKILLS = {
@@ -39,9 +39,29 @@ function normalizeGalleryUrls(urls?: string[]): string[] | undefined {
     return clean;
 }
 
+function effectiveStatus(raw: { status: ProjectStatus; isPublished: boolean; isFeatured: boolean }): ProjectStatus {
+    // Support direct Prisma fixtures that only wrote legacy boolean flags.
+    if (raw.status === 'DRAFT' && raw.isPublished) {
+        return raw.isFeatured ? 'PRIMARY' : 'PUBLISHED';
+    }
+    return raw.status;
+}
+
+function statusToFlags(status: ProjectStatus): { status: ProjectStatus; isPublished: boolean; isFeatured: boolean } {
+    return {
+        status,
+        isPublished: status !== 'DRAFT',
+        isFeatured: status === 'PRIMARY',
+    };
+}
+
 function mapProject(raw: Prisma.ProjectGetPayload<typeof WITH_SKILLS>): Project {
+    const status = effectiveStatus(raw);
     return {
         ...raw,
+        status,
+        isPublished: status !== 'DRAFT',
+        isFeatured: status === 'PRIMARY',
         galleryUrls: raw.galleryUrls ?? [],
         hiddenGalleryUrls: raw.hiddenGalleryUrls ?? [],
         caseStudy: mapCaseStudy(raw.caseStudy),
@@ -50,12 +70,56 @@ function mapProject(raw: Prisma.ProjectGetPayload<typeof WITH_SKILLS>): Project 
 }
 
 function requirePublished(isPublished: boolean) {
-    if (!isPublished) throw new BadRequestError('Publica el proyecto antes de destacarlo');
+    if (!isPublished) throw new BadRequestError('Publica el proyecto antes de marcarlo como principal');
 }
 
-async function lockFeatureSwitch<T>(change: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
+function resolveCreateStatus(data: Pick<ProjectWrite, 'status' | 'isPublished' | 'isFeatured'>): ProjectStatus {
+    if (data.status !== undefined) {
+        if (data.status === 'DRAFT' && data.isFeatured) {
+            throw new BadRequestError('Publica el proyecto antes de marcarlo como principal');
+        }
+        return data.status;
+    }
+    if (data.isFeatured) {
+        requirePublished(Boolean(data.isPublished));
+        return 'PRIMARY';
+    }
+    return data.isPublished ? 'PUBLISHED' : 'DRAFT';
+}
+
+function resolveUpdateStatus(
+    data: Pick<ProjectWrite, 'status' | 'isPublished' | 'isFeatured'>,
+    current: { status: ProjectStatus; isPublished: boolean; isFeatured: boolean },
+): ProjectStatus | undefined {
+    const currentStatus = effectiveStatus(current);
+    if (data.status !== undefined) {
+        if (data.status === 'DRAFT' && data.isFeatured) {
+            throw new BadRequestError('Publica el proyecto antes de marcarlo como principal');
+        }
+        return data.status;
+    }
+    if (data.isPublished === undefined && data.isFeatured === undefined) {
+        return undefined;
+    }
+    if (data.isPublished === false) {
+        return 'DRAFT';
+    }
+    if (data.isFeatured === true) {
+        requirePublished(data.isPublished ?? (currentStatus !== 'DRAFT'));
+        return 'PRIMARY';
+    }
+    if (data.isFeatured === false && currentStatus === 'PRIMARY') {
+        return 'FEATURED';
+    }
+    if (data.isPublished === true && currentStatus === 'DRAFT') {
+        return 'PUBLISHED';
+    }
+    return currentStatus;
+}
+
+async function lockPrimarySwitch<T>(change: (tx: Prisma.TransactionClient) => Promise<T>): Promise<T> {
     return prisma.$transaction(async (tx) => {
-        // Serialize featured-project switches against one another and publication changes.
+        // Serialize primary-project switches against one another and publication changes.
         await tx.$executeRaw`LOCK TABLE "Project" IN SHARE ROW EXCLUSIVE MODE`;
         return change(tx);
     });
@@ -65,7 +129,8 @@ export class PrismaProjectRepository implements IProjectRepository {
     async findAll(includeDeleted: boolean = false): Promise<Project[]> {
         const rows = await prisma.project.findMany({
             where: { deletedAt: includeDeleted ? { not: null } : null },
-            orderBy: [{ isFeatured: 'desc' }, { createdAt: 'desc' }, { id: 'asc' }],
+            // PostgreSQL enum order: DRAFT < PUBLISHED < FEATURED < PRIMARY -> desc puts PRIMARY first, then FEATURED, PUBLISHED, DRAFT.
+            orderBy: [{ status: 'desc' }, { createdAt: 'desc' }, { id: 'asc' }],
             ...WITH_SKILLS,
         });
         return rows.map(mapProject);
@@ -77,9 +142,13 @@ export class PrismaProjectRepository implements IProjectRepository {
     }
 
     async create(data: ProjectWrite): Promise<Project> {
-        const { skillIds, caseStudy, galleryUrls, hiddenGalleryUrls, ...fields } = data;
+        const { skillIds, caseStudy, galleryUrls, hiddenGalleryUrls, status: _s, isPublished: _p, isFeatured: _f, ...fields } = data;
+        void _s; void _p; void _f;
+        const resolvedStatus = resolveCreateStatus(data);
+        const flags = statusToFlags(resolvedStatus);
         const input = {
             ...fields,
+            ...flags,
             galleryUrls: normalizeGalleryUrls(galleryUrls) ?? [],
             hiddenGalleryUrls: normalizeGalleryUrls(hiddenGalleryUrls) ?? [],
             caseStudy: caseStudyForPrisma(caseStudy),
@@ -88,10 +157,12 @@ export class PrismaProjectRepository implements IProjectRepository {
                 : undefined,
         };
         const create = (db: Prisma.TransactionClient) => db.project.create({ data: input, ...WITH_SKILLS });
-        const row = fields.isFeatured
-            ? await lockFeatureSwitch(async (tx) => {
-                requirePublished(fields.isPublished);
-                await tx.project.updateMany({ where: { isFeatured: true }, data: { isFeatured: false } });
+        const row = resolvedStatus === 'PRIMARY'
+            ? await lockPrimarySwitch(async (tx) => {
+                await tx.project.updateMany({
+                    where: { OR: [{ status: 'PRIMARY' }, { isFeatured: true }] },
+                    data: { status: 'FEATURED', isFeatured: false },
+                });
                 return create(tx);
             })
             : await create(prisma);
@@ -99,16 +170,19 @@ export class PrismaProjectRepository implements IProjectRepository {
     }
 
     async update(id: string, data: Partial<ProjectWrite>): Promise<Project | null> {
-        const { skillIds, caseStudy, isFeatured, galleryUrls, hiddenGalleryUrls, ...fields } = data;
+        const { skillIds, caseStudy, galleryUrls, hiddenGalleryUrls, status: _s, isPublished: _p, isFeatured: _f, ...fields } = data;
+        void _s; void _p; void _f;
         const normalizedGallery = normalizeGalleryUrls(galleryUrls);
         const normalizedHidden = normalizeGalleryUrls(hiddenGalleryUrls);
-        const update = (db: Prisma.TransactionClient) => db.project.update({
+        const touchesStatus = data.status !== undefined || data.isPublished !== undefined || data.isFeatured !== undefined;
+
+        const applyUpdate = (db: Prisma.TransactionClient, nextStatus?: ProjectStatus) => db.project.update({
             where: { id, deletedAt: null },
             data: {
                 ...fields,
+                ...(nextStatus !== undefined ? statusToFlags(nextStatus) : {}),
                 ...(normalizedGallery !== undefined ? { galleryUrls: normalizedGallery } : {}),
                 ...(normalizedHidden !== undefined ? { hiddenGalleryUrls: normalizedHidden } : {}),
-                isFeatured: fields.isPublished === false ? false : isFeatured,
                 caseStudy: caseStudyForPrisma(caseStudy),
                 skills: skillIds === undefined ? undefined : {
                     deleteMany: {},
@@ -119,15 +193,26 @@ export class PrismaProjectRepository implements IProjectRepository {
         });
 
         try {
-            const row = isFeatured
-                ? await lockFeatureSwitch(async (tx) => {
-                    const current = await tx.project.findUnique({ where: { id, deletedAt: null }, select: { isPublished: true } });
-                    if (!current) return null;
-                    requirePublished(fields.isPublished ?? current.isPublished);
-                    await tx.project.updateMany({ where: { isFeatured: true, id: { not: id } }, data: { isFeatured: false } });
-                    return update(tx);
-                })
-                : await update(prisma);
+            if (!touchesStatus) {
+                const row = await applyUpdate(prisma);
+                return row ? mapProject(row) : null;
+            }
+
+            const row = await lockPrimarySwitch(async (tx) => {
+                const current = await tx.project.findUnique({
+                    where: { id, deletedAt: null },
+                    select: { status: true, isPublished: true, isFeatured: true },
+                });
+                if (!current) return null;
+                const nextStatus = resolveUpdateStatus(data, current);
+                if (nextStatus === 'PRIMARY') {
+                    await tx.project.updateMany({
+                        where: { id: { not: id }, OR: [{ status: 'PRIMARY' }, { isFeatured: true }] },
+                        data: { status: 'FEATURED', isFeatured: false },
+                    });
+                }
+                return applyUpdate(tx, nextStatus);
+            });
             return row ? mapProject(row) : null;
         } catch (error) {
             if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') return null;
@@ -143,11 +228,22 @@ export class PrismaProjectRepository implements IProjectRepository {
     }
 
     async softDelete(id: string): Promise<boolean> {
-        const { count } = await prisma.project.updateMany({
-            where: { id, deletedAt: null },
-            data: { deletedAt: new Date(), isFeatured: false },
+        return prisma.$transaction(async (tx) => {
+            const existing = await tx.project.findFirst({
+                where: { id, deletedAt: null },
+                select: { status: true },
+            });
+            if (!existing) return false;
+            await tx.project.update({
+                where: { id },
+                data: {
+                    deletedAt: new Date(),
+                    isFeatured: false,
+                    ...(existing.status === 'PRIMARY' ? { status: 'FEATURED' } : {}),
+                },
+            });
+            return true;
         });
-        return count > 0;
     }
 
     async restore(id: string): Promise<boolean> {

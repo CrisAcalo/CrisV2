@@ -28,7 +28,7 @@ export class ProjectController {
             res.json({ status: 'success', data: projects });
             return;
         }
-        const publicProjects = projects.filter(project => project.isPublished).map((fullProject) => {
+        const publicProjects = projects.filter(project => project.status !== 'DRAFT').map((fullProject) => {
             const { caseStudy, hiddenGalleryUrls: _hidden, ...project } = fullProject;
             void _hidden;
             return {
@@ -43,7 +43,7 @@ export class ProjectController {
 
     getProjectById = async (req: Request, res: Response): Promise<void> => {
         const project = await this.projectUseCases.getProjectById(req.params.id as string);
-        if (req.user?.role !== 'ADMIN' && !project.isPublished) {
+        if (req.user?.role !== 'ADMIN' && project.status === 'DRAFT') {
             throw new NotFoundError('Proyecto no encontrado');
         }
         if (req.user?.role === 'ADMIN') {

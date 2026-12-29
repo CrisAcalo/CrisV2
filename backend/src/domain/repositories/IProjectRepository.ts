@@ -1,6 +1,8 @@
-import { Project } from '../entities';
+import { Project, ProjectStatus } from '../entities';
 
-export type ProjectWrite = Omit<Project, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt' | 'skills' | 'isFeatured'> & {
+export type ProjectWrite = Omit<Project, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt' | 'skills' | 'status' | 'isPublished' | 'isFeatured'> & {
+    status?: ProjectStatus;
+    isPublished?: boolean;
     isFeatured?: boolean;
     skillIds?: string[];
 };

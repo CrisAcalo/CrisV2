@@ -124,6 +124,50 @@ textarea.control { resize: vertical; }
   accent-color: var(--admin-accent, var(--accent));
 }
 
+.statusGrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: .4rem;
+}
+
+@media (min-width: 480px) {
+  .statusGrid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.statusOption {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.5rem;
+  padding: .35rem .5rem;
+  border: 1px solid var(--admin-border, var(--surface-border));
+  border-radius: .4rem;
+  background: var(--admin-subtle, var(--surface-raised));
+  color: var(--admin-copy, var(--text-secondary));
+  font-size: .8125rem;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 150ms ease, background-color 150ms ease, color 150ms ease;
+}
+
+.statusOption:hover:not(:disabled) {
+  border-color: var(--admin-accent, var(--accent));
+  color: var(--admin-accent, var(--accent));
+}
+
+.statusOptionActive {
+  border-color: var(--admin-accent, var(--accent));
+  background: var(--admin-soft-accent, var(--accent-faint));
+  color: var(--admin-accent, var(--accent));
+}
+
+.statusOptionActive[data-status-option="PRIMARY"] {
+  background: var(--admin-accent, var(--accent));
+  color: var(--admin-on-accent, #fff);
+}
+
 .disclosure {
   min-width: 0;
   border-block: 1px solid var(--admin-border, var(--surface-border));

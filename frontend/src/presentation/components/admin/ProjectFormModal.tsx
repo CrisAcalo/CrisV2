@@ -10,6 +10,7 @@ import { SkillSelector } from '../common/SkillSelector';
 import { useCreateProject, useUpdateProject } from '../../hooks/useProjects';
 import { useSkills } from '../../hooks/useSkills';
 import type { Project, ProjectCaseStudy } from '../../../domain/entities';
+import { PROJECT_STATUS_META, PROJECT_STATUS_OPTIONS, resolveProjectStatus } from '../../utils/projectStatus';
 import { AdminFormActions, AdminInput, AdminTextarea } from './AdminFormFields';
 import { httpUrlField, projectImageUrlField, showFormError } from './adminFormValidation';
 import { MAX_GALLERY_ITEMS, ProjectGalleryEditor } from './ProjectGalleryEditor';
@@ -22,6 +23,7 @@ const caseStudyFields = [
   { key: 'outcome', label: 'Resultado' },
 ] as const;
 const caseStudyText = z.string().trim().max(1500, 'Usa un máximo de 1500 caracteres');
+const projectStatusField = z.enum(['DRAFT', 'PUBLISHED', 'FEATURED', 'PRIMARY']);
 
 const schema = z.object({
   title: z.string().trim().min(1, 'Escribe el título del proyecto'),
@@ -32,14 +34,13 @@ const schema = z.object({
   liveUrl: httpUrlField,
   repoUrl: httpUrlField,
   skillIds: z.array(z.string()),
-  isPublished: z.boolean(),
-  isFeatured: z.boolean(),
+  status: projectStatusField,
   caseStudy: z.object({ problem: caseStudyText, contribution: caseStudyText, decision: caseStudyText, outcome: caseStudyText }),
 });
 
 type Values = z.infer<typeof schema>;
 const defaults: Values = {
-  title: '', description: '', imageUrl: '', galleryUrls: [], hiddenGalleryUrls: [], liveUrl: '', repoUrl: '', skillIds: [], isPublished: false, isFeatured: false,
+  title: '', description: '', imageUrl: '', galleryUrls: [], hiddenGalleryUrls: [], liveUrl: '', repoUrl: '', skillIds: [], status: 'DRAFT',
   caseStudy: { problem: '', contribution: '', decision: '', outcome: '' },
 };
 
@@ -52,12 +53,12 @@ export function ProjectFormModal({ isOpen, onClose, projectToEdit }: {
   const update = useUpdateProject();
   const skills = useSkills();
   const [creatingSkill, setCreatingSkill] = useState(false);
-  const featureHint = useId();
+  const statusHintId = useId();
   const { register, handleSubmit, control, reset, setError, setValue, formState: { dirtyFields, errors, isSubmitting } } = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: defaults,
   });
-  const isPublished = useWatch({ control, name: 'isPublished' });
+  const currentStatus = useWatch({ control, name: 'status' }) ?? 'DRAFT';
   const currentImageUrl = useWatch({ control, name: 'imageUrl' });
   const hiddenGalleryUrls = useWatch({ control, name: 'hiddenGalleryUrls' }) ?? [];
   const busy = isSubmitting || creatingSkill;
@@ -73,8 +74,7 @@ export function ProjectFormModal({ isOpen, onClose, projectToEdit }: {
       liveUrl: projectToEdit.liveUrl ?? '',
       repoUrl: projectToEdit.repoUrl ?? '',
       skillIds: projectToEdit.skills?.map((skill) => skill.id) ?? [],
-      isPublished: projectToEdit.isPublished,
-      isFeatured: projectToEdit.isFeatured ?? false,
+      status: resolveProjectStatus(projectToEdit),
       caseStudy: { ...defaults.caseStudy, ...projectToEdit.caseStudy },
     } : defaults);
   }, [isOpen, projectToEdit, reset]);
@@ -112,15 +112,24 @@ export function ProjectFormModal({ isOpen, onClose, projectToEdit }: {
     const allowedSet = new Set([data.imageUrl.trim(), ...cleanGallery].filter(Boolean));
     const cleanHidden = [...new Set(data.hiddenGalleryUrls.map((url) => url.trim()).filter((url) => allowedSet.has(url)))];
 
+    const includeStatus = !projectToEdit || dirtyFields.status;
     const payload = {
-      ...data,
+      title: data.title,
+      description: data.description,
       imageUrl: data.imageUrl || null,
       galleryUrls: cleanGallery,
       hiddenGalleryUrls: cleanHidden,
       repoUrl: data.repoUrl || null,
       liveUrl: data.liveUrl || null,
-      // Saving an unrelated edit must not reclaim the spotlight from another project.
-      isFeatured: !projectToEdit || dirtyFields.isFeatured ? data.isPublished && data.isFeatured : undefined,
+      skillIds: data.skillIds,
+      // Saving an unrelated edit must not overwrite primary exclusivity if status wasn't changed.
+      ...(includeStatus
+        ? {
+          status: data.status,
+          isPublished: data.status !== 'DRAFT',
+          isFeatured: data.status === 'PRIMARY',
+        }
+        : {}),
       caseStudy: Object.keys(caseStudy).length ? caseStudy : null,
     };
     try {
@@ -143,29 +152,35 @@ export function ProjectFormModal({ isOpen, onClose, projectToEdit }: {
           <div className={styles.fieldset}>
             <AdminInput label="Título" required autofocus {...register('title')} error={errors.title?.message} />
             <AdminTextarea label="Descripción" rows={4} {...register('description')} error={errors.description?.message} />
-            <label className={styles.check}><input type="checkbox" {...register('isPublished')} /> Publicar proyecto</label>
             <div className={styles.field}>
+              <span className={styles.selectorLabel}>Estado y visibilidad</span>
               <Controller
                 control={control}
-                name="isFeatured"
+                name="status"
                 render={({ field }) => (
-                  <label className={styles.check}>
-                    <input
-                      type="checkbox"
-                      name={field.name}
-                      ref={field.ref}
-                      onBlur={field.onBlur}
-                      checked={isPublished && field.value}
-                      onChange={field.onChange}
-                      disabled={!isPublished}
-                      aria-describedby={featureHint}
-                    />
-                    Destacar en el portafolio
-                  </label>
+                  <div className={styles.statusGrid} role="radiogroup" aria-label="Estado del proyecto" aria-describedby={statusHintId}>
+                    {PROJECT_STATUS_OPTIONS.map((option) => {
+                      const active = field.value === option.value;
+                      return (
+                        <button
+                          key={option.value}
+                          type="button"
+                          role="radio"
+                          aria-checked={active}
+                          data-status-option={option.value}
+                          className={`${styles.statusOption} ${active ? styles.statusOptionActive : ''}`}
+                          onClick={() => field.onChange(option.value)}
+                          disabled={isSubmitting}
+                        >
+                          {option.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 )}
               />
-              <p id={featureHint} className={styles.hint}>
-                {isPublished ? 'Aparecerá primero y reemplazará al destacado anterior.' : 'Publica el proyecto para poder destacarlo.'}
+              <p id={statusHintId} className={styles.hint}>
+                {PROJECT_STATUS_META[currentStatus].shortHint}
               </p>
             </div>
           </div>

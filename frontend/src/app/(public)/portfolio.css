@@ -115,7 +115,9 @@
 .portfolio-desktop-nav a:hover,
 .portfolio-mobile-nav a:hover,
 .portfolio-desktop-nav a[aria-current="location"],
-.portfolio-mobile-nav a[aria-current="location"] {
+.portfolio-mobile-nav a[aria-current="location"],
+.portfolio-desktop-nav a[aria-current="page"],
+.portfolio-mobile-nav a[aria-current="page"] {
   color: var(--portfolio-action);
   text-decoration: underline;
   text-underline-offset: .3em;

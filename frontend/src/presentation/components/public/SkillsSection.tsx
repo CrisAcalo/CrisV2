@@ -2,6 +2,7 @@ import { ArrowUpRight, ChevronDown } from 'lucide-react';
 import Link from 'next/link';
 import type { Project, Skill } from '../../../domain/entities';
 import { projectPath } from '../../utils/projectPath';
+import { isProjectPublic } from '../../utils/projectStatus';
 import { resolveTechnologyCategory, technologyCategories, TechnologyIcon, type TechnologyCategoryId } from './TechnologyIcon';
 import { SkillsAssembly } from './SkillsAssembly';
 import styles from './SkillsSection.module.css';
@@ -64,7 +65,7 @@ export function SkillsSection({ skills, projects }: { skills: Skill[]; projects?
 
   const linksBySkill = new Map<string, ProjectLink[]>();
   for (const project of projects ?? []) {
-    if (!project.isPublished || project.deletedAt) continue;
+    if (!isProjectPublic(project)) continue;
     for (const skill of project.skills ?? []) {
       const links = linksBySkill.get(skill.id) ?? [];
       links.push({ id: project.id, title: project.title });

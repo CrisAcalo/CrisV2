@@ -66,11 +66,15 @@ const projectController = new ProjectController(projectUseCases);
  *           items:
  *             type: string
  *             format: uuid
+ *         status:
+ *           type: string
+ *           enum: [DRAFT, PUBLISHED, FEATURED, PRIMARY]
+ *           description: Visibility state. DRAFT is admin-only, PUBLISHED appears in /proyectos, FEATURED appears in home and /proyectos, PRIMARY leads both and demotes any prior PRIMARY to FEATURED.
  *         isPublished:
  *           type: boolean
  *         isFeatured:
  *           type: boolean
- *           description: Setting this on a published project replaces any existing featured project.
+ *           description: Legacy alias for PRIMARY status; synced automatically with status.
  *         caseStudy:
  *           $ref: '#/components/schemas/ProjectCaseStudy'
  *     Project:
@@ -111,6 +115,9 @@ const projectController = new ProjectController(projectUseCases);
  *         liveUrl:
  *           type: string
  *           nullable: true
+ *         status:
+ *           type: string
+ *           enum: [DRAFT, PUBLISHED, FEATURED, PRIMARY]
  *         isPublished:
  *           type: boolean
  *         isFeatured:

@@ -7,8 +7,15 @@ import { motion, AnimatePresence, useReducedMotion } from 'framer-motion';
 import { ThemeToggle } from './ThemeToggle';
 import { CaLogo } from './CaLogo';
 
+export interface PublicNavSection {
+  id: string;
+  label: string;
+  href?: string;
+  active?: boolean;
+}
+
 export const PublicNavbar = ({ sections, homeLinks = false }: {
-  sections: { id: string; label: string }[];
+  sections: PublicNavSection[];
   homeLinks?: boolean;
 }) => {
   const [isOpen, setIsOpen] = useState(false);
@@ -91,8 +98,11 @@ export const PublicNavbar = ({ sections, homeLinks = false }: {
   }, [isOpen]);
 
   const closeMenu = () => setIsOpen(false);
-  const sectionHref = (id: string) => (homeLinks ? '/#' : '#') + id;
-  const currentLocation = (id: string) => !homeLinks && activeSection === id ? 'location' : undefined;
+  const sectionHref = (section: PublicNavSection) => section.href ?? ((homeLinks ? '/#' : '#') + section.id);
+  const currentLocation = (section: PublicNavSection) => {
+    if (section.active) return 'page' as const;
+    return !homeLinks && activeSection === section.id ? ('location' as const) : undefined;
+  };
 
   return (
     <>
@@ -103,7 +113,9 @@ export const PublicNavbar = ({ sections, homeLinks = false }: {
           </Link>
 
           <nav className="portfolio-desktop-nav" aria-label="Secciones del portafolio">
-            {sections.map(({ id, label }) => <a key={id} href={sectionHref(id)} aria-current={currentLocation(id)}>{label}</a>)}
+            {sections.map((section) => (
+              <a key={section.id} href={sectionHref(section)} aria-current={currentLocation(section)}>{section.label}</a>
+            ))}
           </nav>
 
           <div className="flex items-center gap-2 sm:gap-4">
@@ -150,7 +162,9 @@ export const PublicNavbar = ({ sections, homeLinks = false }: {
               aria-label="Secciones del portafolio"
               className="portfolio-mobile-nav glass"
             >
-              {sections.map(({ id, label }) => <a key={id} href={sectionHref(id)} aria-current={currentLocation(id)} onClick={closeMenu}>{label}</a>)}
+              {sections.map((section) => (
+                <a key={section.id} href={sectionHref(section)} aria-current={currentLocation(section)} onClick={closeMenu}>{section.label}</a>
+              ))}
               <a href="/cv-cristian-acalo.pdf" download="CV_Cristian_Acalo.pdf" onClick={closeMenu}>
                 <Download size={18} aria-hidden="true" /> Descargar CV
               </a>

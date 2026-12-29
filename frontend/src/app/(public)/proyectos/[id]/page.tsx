@@ -13,8 +13,8 @@ import styles from './ProjectDetail.module.css';
 type ProjectPageProps = { params: Promise<{ id: string }> };
 
 const sections = [
-  { id: 'proyectos', label: 'Proyectos' },
-  { id: 'contacto', label: 'Contacto' },
+  { id: 'proyectos', label: 'Proyectos', href: '/proyectos' },
+  { id: 'contacto', label: 'Contacto', href: '/#contacto' },
 ];
 export const revalidate = 300;
 
@@ -62,7 +62,7 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
       <PublicNavbar sections={sections} homeLinks />
       <main id="portfolio-content" className="portfolio-main" tabIndex={-1}>
         <article className={`portfolio-shell ${styles.content}${hasShowcase ? ` ${styles.showcased}` : ''}`} aria-labelledby="project-title">
-          <Link href={`/#proyecto-${project.id}`} className={`portfolio-link ${styles.back}`}>
+          <Link href="/proyectos" className={`portfolio-link ${styles.back}`}>
             <ArrowLeft size={18} aria-hidden="true" /> Volver a proyectos
           </Link>
           <header>

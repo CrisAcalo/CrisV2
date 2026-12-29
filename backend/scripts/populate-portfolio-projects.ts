@@ -563,8 +563,6 @@ async function main() {
         let updatedCount = 0;
 
         await prisma.$transaction(async (tx) => {
-            await tx.project.updateMany({ where: { isFeatured: true }, data: { isFeatured: false } });
-
             for (const proj of PORTFOLIO_PROJECTS) {
                 const skillIds = [...new Set(
                     proj.skills
@@ -592,8 +590,6 @@ async function main() {
                             galleryUrls: mergedGalleryUrls,
                             repoUrl: proj.repoUrl,
                             liveUrl: proj.liveUrl,
-                            isPublished: proj.isPublished,
-                            isFeatured: proj.isFeatured,
                             caseStudy: proj.caseStudy,
                             deletedAt: null,
                             createdAt: new Date(proj.createdAt),
@@ -605,6 +601,7 @@ async function main() {
                     });
                     updatedCount++;
                 } else {
+                    const initialStatus = proj.isFeatured ? 'PRIMARY' : (proj.isPublished ? 'FEATURED' : 'DRAFT');
                     await tx.project.create({
                         data: {
                             title: proj.title,
@@ -613,8 +610,9 @@ async function main() {
                             galleryUrls: proj.galleryUrls,
                             repoUrl: proj.repoUrl,
                             liveUrl: proj.liveUrl,
-                            isPublished: proj.isPublished,
-                            isFeatured: proj.isFeatured,
+                            status: initialStatus,
+                            isPublished: initialStatus !== 'DRAFT',
+                            isFeatured: initialStatus === 'PRIMARY',
                             caseStudy: proj.caseStudy,
                             createdAt: new Date(proj.createdAt),
                             skills: {

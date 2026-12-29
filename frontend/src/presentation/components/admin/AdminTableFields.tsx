@@ -12,7 +12,7 @@ export function AdminRecord({ title, detail }: { title: ReactNode; detail?: stri
 
 export function AdminBadge({
   children, tone = 'neutral',
-}: { children: ReactNode; tone?: 'neutral' | 'accent' | 'success' }) {
+}: { children: ReactNode; tone?: 'neutral' | 'accent' | 'success' | 'primary' }) {
   return <span className="admin-badge" data-tone={tone}>{children}</span>;
 }
 

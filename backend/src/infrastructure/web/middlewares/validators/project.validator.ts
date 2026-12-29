@@ -2,6 +2,7 @@ import { z } from 'zod';
 
 const LOCAL_PROJECT_IMAGE_PATTERN = /^\/projects\/[a-z0-9-]+\/[a-z0-9-]+\.(?:webp|png|jpe?g|avif)$/i;
 export const MAX_PROJECT_GALLERY_ITEMS = 30;
+export const projectStatusSchema = z.enum(['DRAFT', 'PUBLISHED', 'FEATURED', 'PRIMARY']);
 
 function isValidProjectImageUrl(value: string): boolean {
     if (LOCAL_PROJECT_IMAGE_PATTERN.test(value)) return true;
@@ -44,7 +45,8 @@ export const createProjectSchema = z.object({
         skillIds: z.array(z.string().uuid()).optional().default([]),
         repoUrl: z.string().url('URL de repositorio no válida').optional().nullable(),
         liveUrl: z.string().url('URL en vivo no válida').optional().nullable(),
-        isPublished: z.boolean().default(false),
+        status: projectStatusSchema.optional(),
+        isPublished: z.boolean().optional(),
         isFeatured: z.boolean().optional(),
         caseStudy,
     })
@@ -60,6 +62,7 @@ export const updateProjectSchema = z.object({
         skillIds: z.array(z.string().uuid()).optional(),
         repoUrl: z.string().url('URL de repositorio no válida').optional().nullable(),
         liveUrl: z.string().url('URL en vivo no válida').optional().nullable(),
+        status: projectStatusSchema.optional(),
         isPublished: z.boolean().optional(),
         isFeatured: z.boolean().optional(),
         caseStudy,

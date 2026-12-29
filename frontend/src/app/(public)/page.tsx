@@ -1,6 +1,7 @@
 import { HeroSection, TimelineSection, ProjectsSection, SkillsSection, ContactSection, CertificatesSection } from '../../presentation/components/public';
 import { getPublicProjects, getPublicExperiences, getPublicEducations, getPublicSkills, getPublicCertificates } from '../../infrastructure/api/publicApi';
 import { PublicNavbar } from '../../presentation/components/common/PublicNavbar';
+import { isProjectPublic } from '../../presentation/utils/projectStatus';
 
 // Keep the last successfully generated portfolio available while Render wakes up.
 export const revalidate = 300;
@@ -14,7 +15,7 @@ export default async function Home() {
     getPublicCertificates()
   ]);
 
-  const publishedProjects = projects.filter((project) => project.isPublished && !project.deletedAt);
+  const publishedProjects = projects.filter(isProjectPublic);
   const hasProjects = publishedProjects.length > 0;
   const hasTimeline = experiences.length > 0 || educations.length > 0;
   const publicSkills = skills.filter((skill) => skill.isPublic);

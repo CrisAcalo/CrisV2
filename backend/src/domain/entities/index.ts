@@ -3,6 +3,8 @@ export enum Role {
     BASIC = 'BASIC'
 }
 
+export type ProjectStatus = 'DRAFT' | 'PUBLISHED' | 'FEATURED' | 'PRIMARY';
+
 export interface User {
     id: string;
     email: string;
@@ -36,6 +38,7 @@ export interface Project {
     hiddenGalleryUrls?: string[];
     repoUrl?: string | null;
     liveUrl?: string | null;
+    status: ProjectStatus;
     isPublished: boolean;
     isFeatured: boolean;
     caseStudy?: ProjectCaseStudy | null;

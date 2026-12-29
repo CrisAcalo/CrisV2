@@ -315,6 +315,11 @@
   font-weight: 600;
 }
 
+.admin-badge[data-tone="primary"] {
+  background: var(--admin-accent);
+  color: var(--admin-on-accent);
+}
+
 .admin-badge[data-tone="accent"] {
   background: var(--admin-soft-accent);
   color: var(--admin-accent);

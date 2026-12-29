@@ -1,107 +1,66 @@
 import Link from 'next/link';
-import { ArrowUpRight, ShieldCheck } from 'lucide-react';
+import { ArrowRight } from 'lucide-react';
 import type { Project } from '../../../domain/entities';
-import { getPublicProject } from '../../../infrastructure/api/publicApi';
-import { projectPath } from '../../utils/projectPath';
-import { canOptimizeProjectImage } from '../../utils/projectImageOptimization';
-import { collectProjectImages } from '../../utils/publicHttpUrl';
-import { hasSimulatedSensitiveData, SIMULATED_DATA_DISCLAIMER_SHORT } from '../../utils/projectMediaHints';
-import { ProjectPreview } from './ProjectPreview';
-import { ProjectShowcase } from './ProjectShowcase';
-import { getProjectChapters, ProjectLinks, ProjectTechnologies } from './ProjectContent';
+import { isProjectOnHome, isProjectPublic, resolveProjectStatus } from '../../utils/projectStatus';
+import { ProjectGridCard, ProjectPrimaryCard } from './ProjectCard';
 import styles from './ProjectsSection.module.css';
-import showcaseStyles from './ProjectShowcase.module.css';
 
-export async function ProjectsSection({ projects }: { projects: Project[] }) {
-  const published = projects.filter((project) => project.isPublished && !project.deletedAt);
-  const featured = published.find((project) => project.isFeatured);
-  const ordered = featured ? [featured, ...published.filter((project) => project.id !== featured.id)] : published;
-  if (!ordered.length) return null;
+export function ProjectsSection({ projects }: { projects: Project[] }) {
+  const publicProjects = projects.filter(isProjectPublic);
+  if (!publicProjects.length) return null;
 
-  const entries = ordered.map((project) => {
-    const images = collectProjectImages(project.imageUrl, project.galleryUrls, project.hiddenGalleryUrls);
-    return {
-      project,
-      images,
-      imageUrl: images[0] ?? null,
-      chapters: getProjectChapters(project.caseStudy, `proyecto-${project.id}-caso`),
-    };
-  });
-  const candidate = entries.find(({ project, imageUrl, chapters }) =>
-    imageUrl && (chapters.length > 1 || (project.caseStudy === undefined && project.hasCaseStudy)),
-  );
-  // The public list carries a flag, while the detail endpoint supplies the chapters.
-  const detail = candidate && !candidate.chapters.length
-    ? await getPublicProject(candidate.project.id).catch(() => null)
-    : null;
-  const showcaseChapters = detail
-    ? getProjectChapters(detail.caseStudy, `proyecto-${detail.id}-caso`)
-    : candidate?.chapters ?? [];
-  const showcaseImages = detail
-    ? collectProjectImages(detail.imageUrl, detail.galleryUrls, detail.hiddenGalleryUrls)
-    : candidate?.images ?? [];
-  const showcaseImage = showcaseImages[0] ?? null;
-  const showcaseId = showcaseImage && showcaseChapters.length > 1 ? candidate?.project.id : undefined;
+  const homeEligible = publicProjects.filter(isProjectOnHome);
+  const homeProjects = homeEligible.length > 0 ? homeEligible : publicProjects.slice(0, 4);
+
+  const primaryProject = homeProjects.find((project) => resolveProjectStatus(project) === 'PRIMARY');
+  const featuredProjects = homeProjects.filter((project) => project.id !== primaryProject?.id);
+  const extraCatalogCount = Math.max(0, publicProjects.length - homeProjects.length);
 
   return (
     <section id="proyectos" className="portfolio-section" aria-labelledby="projects-title" tabIndex={-1}>
       <div className="portfolio-shell portfolio-section-inner">
-        <h2 id="projects-title" className="portfolio-heading">Proyectos</h2>
-        {entries.map(({ project, imageUrl, images }) => {
-          const isFeatured = project.id === featured?.id;
-          const hasShowcase = project.id === showcaseId;
+        <div className={styles.headerRow}>
+          <div className={styles.headerCopy}>
+            <h2 id="projects-title" className={`portfolio-heading ${styles.heading}`}>Proyectos</h2>
+            <p className={styles.subtitle}>
+              Selección principal y proyectos destacados del portafolio.
+            </p>
+          </div>
+          <Link href="/proyectos" className={`portfolio-link ${styles.headerLink}`}>
+            Ver todos ({publicProjects.length}) <ArrowRight size={16} aria-hidden="true" />
+          </Link>
+        </div>
 
-          return (
-            <article
-              key={project.id}
-              id={`proyecto-${project.id}`}
-              className={`portfolio-project ${styles.article}${hasShowcase ? ` ${styles.showcased}` : ''}`}
-              tabIndex={-1}
-              data-project-featured={isFeatured || undefined}
-            >
-              <header className="portfolio-project-header">
-                {isFeatured && <p className={styles.featured}>Proyecto destacado</p>}
-                <h3>{project.title}</h3>
-                <div className="portfolio-actions">
-                  <Link href={projectPath(project.id)} prefetch={false} className="portfolio-link" aria-label={`Ver proyecto: ${project.title}`}>
-                    Ver proyecto <ArrowUpRight size={17} aria-hidden="true" />
-                  </Link>
-                  <ProjectLinks project={project} />
-                </div>
-              </header>
-              <div className="portfolio-project-details">
-                {project.description?.trim() && <p>{project.description}</p>}
-                <ProjectTechnologies skills={project.skills} />
-                {!hasShowcase && hasSimulatedSensitiveData(images) && (
-                  <p className={showcaseStyles.cardPrivacyNote} role="note" data-testid="simulated-data-disclaimer">
-                    <ShieldCheck size={14} className={showcaseStyles.privacyIcon} aria-hidden="true" />
-                    <span>{SIMULATED_DATA_DISCLAIMER_SHORT}</span>
-                  </p>
-                )}
-              </div>
-              {hasShowcase ? (
-                <ProjectShowcase
-                  key={showcaseImage}
-                  imageUrl={showcaseImage}
-                  galleryUrls={showcaseImages}
-                  chapters={showcaseChapters}
-                  title={project.title}
-                  headingLevel="h4"
-                  compact
-                />
-              ) : imageUrl && (
-                <ProjectPreview
-                  key={imageUrl}
-                  src={imageUrl}
-                  gallery={images}
-                  title={project.title}
-                  optimized={canOptimizeProjectImage(imageUrl)}
-                  sizes="(min-width: 1240px) 38rem, (min-width: 900px) 51vw, 92vw"
-                />
+        <div className={styles.stack}>
+          {primaryProject && <ProjectPrimaryCard project={primaryProject} />}
+
+          {featuredProjects.length > 0 && (
+            <div className={styles.grid} data-testid="featured-projects-grid">
+              {featuredProjects.map((project) => (
+                <ProjectGridCard key={project.id} project={project} />
+              ))}
+            </div>
+          )}
+
+          <div className={styles.catalogBanner}>
+            <p className={styles.catalogBannerText}>
+              {extraCatalogCount > 0 ? (
+                <>
+                  Mostrando <strong>{homeProjects.length}</strong> proyectos destacados de{' '}
+                  <strong>{publicProjects.length}</strong> publicados. Explora los{' '}
+                  <strong>{extraCatalogCount}</strong> adicionales en el catálogo completo.
+                </>
+              ) : (
+                <>
+                  Explora los <strong>{publicProjects.length}</strong> proyectos publicados en la vista completa de proyectos.
+                </>
               )}
-            </article>
-          );
-        })}
+            </p>
+            <Link href="/proyectos" className="portfolio-button">
+              Ver todos los proyectos <ArrowRight size={16} aria-hidden="true" />
+            </Link>
+          </div>
+        </div>
       </div>
     </section>
   );

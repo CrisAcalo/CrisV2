@@ -64,13 +64,13 @@ before(async () => {
     });
     const published = await prisma.project.create({
         data: {
-            title: `Published ${fixture}`, description: 'Published project', isPublished: true,
+            title: `Published ${fixture}`, description: 'Published project', status: 'PUBLISHED', isPublished: true,
             skills: { create: [{ skillId: publicSkill.id }, { skillId: privateSkill.id }] },
         },
     });
     const draft = await prisma.project.create({
         data: {
-            title: `Draft ${fixture}`, description: 'Draft project', isPublished: false,
+            title: `Draft ${fixture}`, description: 'Draft project', status: 'DRAFT', isPublished: false,
             skills: { create: [{ skillId: publicSkill.id }] },
         },
     });
@@ -301,6 +301,82 @@ test('project galleryUrls validates local /projects assets, deduplicates, and re
         }),
     });
     assert.equal(jsScheme.status, 400);
+});
+
+test('project 4-state lifecycle (DRAFT, PUBLISHED, FEATURED, PRIMARY) syncs flags, enforces unique PRIMARY, and orders properly', async () => {
+    const authHeaders = { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` };
+    const priorPrimary = await prisma.project.findFirst({ where: { status: 'PRIMARY', deletedAt: null }, select: { id: true } });
+
+    try {
+        const p1 = await request('/api/projects', {
+            method: 'POST',
+            headers: authHeaders,
+            body: JSON.stringify({ title: `StatusPub ${fixture}`, description: 'Catalog only', status: 'PUBLISHED' }),
+        });
+        assert.equal(p1.status, 201);
+        assert.equal(p1.body.data.status, 'PUBLISHED');
+        assert.equal(p1.body.data.isPublished, true);
+        assert.equal(p1.body.data.isFeatured, false);
+
+        const p2 = await request('/api/projects', {
+            method: 'POST',
+            headers: authHeaders,
+            body: JSON.stringify({ title: `StatusFeat ${fixture}`, description: 'Home featured', status: 'FEATURED' }),
+        });
+        assert.equal(p2.status, 201);
+        assert.equal(p2.body.data.status, 'FEATURED');
+        assert.equal(p2.body.data.isPublished, true);
+        assert.equal(p2.body.data.isFeatured, false);
+
+        const p3 = await request('/api/projects', {
+            method: 'POST',
+            headers: authHeaders,
+            body: JSON.stringify({ title: `StatusPrimA ${fixture}`, description: 'First primary', status: 'PRIMARY' }),
+        });
+        assert.equal(p3.status, 201);
+        assert.equal(p3.body.data.status, 'PRIMARY');
+        assert.equal(p3.body.data.isFeatured, true);
+
+        // Promoting p2 to PRIMARY automatically demotes p3 to FEATURED (not DRAFT or PUBLISHED)
+        const promoted = await request(`/api/projects/${p2.body.data.id}`, {
+            method: 'PATCH',
+            headers: authHeaders,
+            body: JSON.stringify({ status: 'PRIMARY' }),
+        });
+        assert.equal(promoted.status, 200);
+        assert.equal(promoted.body.data.status, 'PRIMARY');
+        assert.equal(promoted.body.data.isFeatured, true);
+
+        const previousPrimary = await request(`/api/projects/${p3.body.data.id}`, {
+            headers: { Authorization: `Bearer ${token}` },
+        });
+        assert.equal(previousPrimary.status, 200);
+        assert.equal(previousPrimary.body.data.status, 'FEATURED');
+        assert.equal(previousPrimary.body.data.isFeatured, false);
+
+        // Public list includes PRIMARY, FEATURED, PUBLISHED ordered PRIMARY -> FEATURED -> PUBLISHED
+        const publicList = await request('/api/projects');
+        const fixtureIds = publicList.body.data
+            .filter((p) => p.title.includes(`Status`) && p.title.includes(fixture))
+            .map((p) => p.status);
+        assert.deepEqual(fixtureIds, ['PRIMARY', 'FEATURED', 'PUBLISHED']);
+
+        // Demoting to DRAFT hides it from public list
+        const demoted = await request(`/api/projects/${p2.body.data.id}`, {
+            method: 'PATCH',
+            headers: authHeaders,
+            body: JSON.stringify({ status: 'DRAFT' }),
+        });
+        assert.equal(demoted.status, 200);
+        assert.equal(demoted.body.data.status, 'DRAFT');
+        assert.equal(demoted.body.data.isPublished, false);
+        assert.equal(demoted.body.data.isFeatured, false);
+        assert.equal((await request(`/api/projects/${p2.body.data.id}`)).status, 404);
+    } finally {
+        if (priorPrimary) {
+            await prisma.project.update({ where: { id: priorPrimary.id }, data: { status: 'PRIMARY', isFeatured: true, isPublished: true } });
+        }
+    }
 });
 
 test('failed LinkedIn replacement retains existing imported certificates', async () => {
