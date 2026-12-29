@@ -5,15 +5,14 @@ import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { toast } from 'sonner';
-import { ArrowDown, ArrowUp, Eye, EyeOff, Plus, Star, Trash2 } from 'lucide-react';
 import { Modal } from '../common/Modal';
 import { SkillSelector } from '../common/SkillSelector';
 import { useCreateProject, useUpdateProject } from '../../hooks/useProjects';
 import { useSkills } from '../../hooks/useSkills';
 import type { Project, ProjectCaseStudy } from '../../../domain/entities';
-import { publicImageUrl } from '../../utils/publicHttpUrl';
 import { AdminFormActions, AdminInput, AdminTextarea } from './AdminFormFields';
 import { httpUrlField, projectImageUrlField, showFormError } from './adminFormValidation';
+import { MAX_GALLERY_ITEMS, ProjectGalleryEditor } from './ProjectGalleryEditor';
 import styles from './AdminDialog.module.css';
 
 const caseStudyFields = [
@@ -23,7 +22,6 @@ const caseStudyFields = [
   { key: 'outcome', label: 'Resultado' },
 ] as const;
 const caseStudyText = z.string().trim().max(1500, 'Usa un máximo de 1500 caracteres');
-const MAX_GALLERY_ITEMS = 30;
 
 const schema = z.object({
   title: z.string().trim().min(1, 'Escribe el título del proyecto'),
@@ -54,10 +52,7 @@ export function ProjectFormModal({ isOpen, onClose, projectToEdit }: {
   const update = useUpdateProject();
   const skills = useSkills();
   const [creatingSkill, setCreatingSkill] = useState(false);
-  const [newGalleryUrl, setNewGalleryUrl] = useState('');
-  const [galleryError, setGalleryError] = useState<string | null>(null);
   const featureHint = useId();
-  const galleryInputId = useId();
   const { register, handleSubmit, control, reset, setError, setValue, formState: { dirtyFields, errors, isSubmitting } } = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: defaults,
@@ -85,8 +80,6 @@ export function ProjectFormModal({ isOpen, onClose, projectToEdit }: {
   }, [isOpen, projectToEdit, reset]);
 
   function handleClose() {
-    setNewGalleryUrl('');
-    setGalleryError(null);
     onClose();
   }
 
@@ -96,6 +89,11 @@ export function ProjectFormModal({ isOpen, onClose, projectToEdit }: {
       ? hiddenGalleryUrls.filter((item) => item !== url)
       : [...hiddenGalleryUrls, url];
     setValue('hiddenGalleryUrls', next, { shouldDirty: true });
+  }
+
+  function removeHiddenUrl(url: string) {
+    if (!hiddenGalleryUrls.includes(url)) return;
+    setValue('hiddenGalleryUrls', hiddenGalleryUrls.filter((item) => item !== url), { shouldDirty: true });
   }
 
   function setAsCover(url: string) {
@@ -188,148 +186,20 @@ export function ProjectFormModal({ isOpen, onClose, projectToEdit }: {
         <Controller
           name="galleryUrls"
           control={control}
-          render={({ field, fieldState }) => {
-            const urls = field.value ?? [];
-            const hiddenSet = new Set(hiddenGalleryUrls);
-            const hiddenCount = urls.filter((url) => hiddenSet.has(url)).length;
-            const visibleCount = urls.length - hiddenCount;
-
-            const addUrl = () => {
-              const candidate = publicImageUrl(newGalleryUrl);
-              if (!candidate) {
-                setGalleryError('Ingresa una URL https://, http:// o /projects/<slug>/<archivo>.webp');
-                return;
-              }
-              if (urls.includes(candidate)) {
-                setGalleryError('Esa captura ya está en la galería.');
-                return;
-              }
-              if (urls.length >= MAX_GALLERY_ITEMS) {
-                setGalleryError(`Máximo ${MAX_GALLERY_ITEMS} capturas permitidas.`);
-                return;
-              }
-              field.onChange([...urls, candidate]);
-              setNewGalleryUrl('');
-              setGalleryError(null);
-            };
-            const moveUrl = (index: number, delta: -1 | 1) => {
-              const target = index + delta;
-              if (target < 0 || target >= urls.length) return;
-              const next = [...urls];
-              [next[index], next[target]] = [next[target], next[index]];
-              field.onChange(next);
-            };
-            const removeUrl = (index: number) => {
-              const removed = urls[index];
-              field.onChange(urls.filter((_, idx) => idx !== index));
-              if (removed && hiddenSet.has(removed)) {
-                setValue('hiddenGalleryUrls', hiddenGalleryUrls.filter((item) => item !== removed), { shouldDirty: true });
-              }
-            };
-
-            return (
-              <details className={styles.disclosure} open={urls.length > 0 || Boolean(fieldState.error) ? true : undefined}>
-                <summary>
-                  Galería de capturas{' '}
-                  <span className={styles.hint}>
-                    ({visibleCount} visibles{hiddenCount > 0 ? ` · ${hiddenCount} ocultas` : ''} / {MAX_GALLERY_ITEMS})
-                  </span>
-                </summary>
-                <div className={styles.galleryEditor}>
-                  <div className={styles.galleryInputRow}>
-                    <input
-                      id={galleryInputId}
-                      type="text"
-                      className={styles.control}
-                      value={newGalleryUrl}
-                      onChange={(event) => {
-                        setNewGalleryUrl(event.target.value);
-                        if (galleryError) setGalleryError(null);
-                      }}
-                      onKeyDown={(event) => {
-                        if (event.key === 'Enter') {
-                          event.preventDefault();
-                          addUrl();
-                        }
-                      }}
-                      placeholder="/projects/mi-proyecto/02-vista.webp o https://..."
-                      aria-label="Nueva URL de captura"
-                      disabled={isSubmitting || urls.length >= MAX_GALLERY_ITEMS}
-                    />
-                    <button
-                      type="button"
-                      className={`${styles.action} ${styles.secondary}`}
-                      onClick={addUrl}
-                      disabled={isSubmitting || urls.length >= MAX_GALLERY_ITEMS}
-                    >
-                      <Plus size={16} aria-hidden="true" /> Agregar
-                    </button>
-                  </div>
-                  {(galleryError || fieldState.error?.message) && (
-                    <p className={styles.error} role="alert">{galleryError ?? fieldState.error?.message}</p>
-                  )}
-                  {urls.length > 0 ? (
-                    <ul className={styles.galleryList} aria-label="Capturas configuradas">
-                      {urls.map((url, index) => {
-                        const isHidden = hiddenSet.has(url);
-                        const isCover = currentImageUrl?.trim() === url;
-                        return (
-                          <li key={url} className={`${styles.galleryItem} ${isHidden ? styles.galleryItemHidden : ''}`}>
-                            {/* eslint-disable-next-line @next/next/no-img-element */}
-                            <img src={url} alt={`Captura ${index + 1}`} className={styles.galleryThumb} loading="lazy" />
-                            <div className={styles.galleryMeta}>
-                              <span className={styles.galleryUrl} title={url}>{url}</span>
-                              <div className={styles.galleryBadges}>
-                                {isCover && <span className={styles.galleryBadgeCover}>Portada</span>}
-                                {isHidden && <span className={styles.galleryBadgeHidden}>Oculta en portafolio</span>}
-                              </div>
-                            </div>
-                            <div className={styles.galleryItemActions}>
-                              <button
-                                type="button"
-                                className={`${styles.iconBtn} ${!isHidden ? styles.iconBtnVisible : styles.iconBtnMuted}`}
-                                onClick={() => toggleHiddenUrl(url)}
-                                disabled={isSubmitting}
-                                aria-pressed={!isHidden}
-                                aria-label={isHidden ? `Mostrar captura ${index + 1} en portafolio` : `Ocultar captura ${index + 1} del portafolio`}
-                                title={isHidden ? 'Mostrar en el portafolio público' : 'Ocultar del portafolio público'}
-                              >
-                                {isHidden ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
-                              </button>
-                              <button
-                                type="button"
-                                className={`${styles.iconBtn} ${isCover ? styles.iconBtnCover : ''}`}
-                                onClick={() => setAsCover(url)}
-                                disabled={isSubmitting || isCover}
-                                aria-label={`Usar captura ${index + 1} como portada`}
-                                title={isCover ? 'Imagen principal actual' : 'Usar como imagen principal'}
-                              >
-                                <Star size={15} aria-hidden="true" />
-                              </button>
-                              <button type="button" className={styles.iconBtn} onClick={() => moveUrl(index, -1)} disabled={isSubmitting || index === 0} aria-label={`Subir captura ${index + 1}`}>
-                                <ArrowUp size={15} aria-hidden="true" />
-                              </button>
-                              <button type="button" className={styles.iconBtn} onClick={() => moveUrl(index, 1)} disabled={isSubmitting || index === urls.length - 1} aria-label={`Bajar captura ${index + 1}`}>
-                                <ArrowDown size={15} aria-hidden="true" />
-                              </button>
-                              <button type="button" className={`${styles.iconBtn} ${styles.iconBtnDanger}`} onClick={() => removeUrl(index)} disabled={isSubmitting} aria-label={`Quitar captura ${index + 1}`}>
-                                <Trash2 size={15} aria-hidden="true" />
-                              </button>
-                            </div>
-                          </li>
-                        );
-                      })}
-                    </ul>
-                  ) : (
-                    <p className={styles.hint}>Opcional: agrega capturas adicionales para activar el carrusel y la vista ampliada en el portafolio.</p>
-                  )}
-                  <p className={styles.hint}>
-                    Usa el ícono de ojo para mostrar u ocultar cada captura en el portafolio público sin eliminarla, y la estrella para elegir la portada.
-                  </p>
-                </div>
-              </details>
-            );
-          }}
+          render={({ field, fieldState }) => (
+            <ProjectGalleryEditor
+              key={projectToEdit?.id ?? 'new'}
+              urls={field.value ?? []}
+              hiddenUrls={hiddenGalleryUrls}
+              coverUrl={currentImageUrl ?? ''}
+              disabled={isSubmitting}
+              fieldError={fieldState.error?.message}
+              onChangeUrls={field.onChange}
+              onToggleHidden={toggleHiddenUrl}
+              onRemoveHidden={removeHiddenUrl}
+              onSetCover={setAsCover}
+            />
+          )}
         />
 
         <Controller
