@@ -1,5 +1,5 @@
 import Link from 'next/link';
-import { ArrowUpRight, ShieldCheck, Star } from 'lucide-react';
+import { ArrowUpRight, ShieldCheck } from 'lucide-react';
 import type { Project } from '../../../domain/entities';
 import { projectPath } from '../../utils/projectPath';
 import { canOptimizeProjectImage } from '../../utils/projectImageOptimization';
@@ -47,17 +47,11 @@ export function ProjectPrimaryCard({ project }: { project: Project }) {
       data-project-status="PRIMARY"
     >
       <div className={styles.primaryBody}>
-        <div className={styles.primaryTop}>
-          <span className={styles.primaryBadge}>
-            <Star size={13} aria-hidden="true" />
-            Proyecto principal
-          </span>
-          <h3 className={styles.primaryTitle}>
-            <Link href={projectPath(project.id)} prefetch={false} className={styles.titleLink}>
-              {project.title}
-            </Link>
-          </h3>
-        </div>
+        <h3 className={styles.primaryTitle}>
+          <Link href={projectPath(project.id)} prefetch={false} className={styles.titleLink}>
+            {project.title}
+          </Link>
+        </h3>
 
         {project.description?.trim() && (
           <p className={styles.primaryDesc}>{project.description}</p>

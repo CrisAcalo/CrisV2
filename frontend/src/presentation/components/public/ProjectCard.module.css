@@ -24,35 +24,19 @@
   min-width: 0;
 }
 
-.primaryTop {
-  display: grid;
-  gap: .45rem;
-}
-
-.primaryBadge,
 .featuredBadge {
   display: inline-flex;
   align-items: center;
   gap: .35rem;
   width: fit-content;
   padding: .2rem .58rem;
+  border: 1px solid color-mix(in srgb, var(--portfolio-action) 30%, var(--portfolio-line));
   border-radius: 999px;
+  background: color-mix(in srgb, var(--portfolio-action) 9%, transparent);
+  color: var(--portfolio-action);
   font-size: .74rem;
   font-weight: 650;
   letter-spacing: .01em;
-}
-
-.primaryBadge {
-  border: 1px solid color-mix(in srgb, var(--portfolio-action) 45%, transparent);
-  background: color-mix(in srgb, var(--portfolio-action) 15%, transparent);
-  color: var(--portfolio-action);
-  text-shadow: 0 0 .65rem var(--portfolio-glow);
-}
-
-.featuredBadge {
-  border: 1px solid color-mix(in srgb, var(--portfolio-action) 30%, var(--portfolio-line));
-  background: color-mix(in srgb, var(--portfolio-action) 9%, transparent);
-  color: var(--portfolio-action);
 }
 
 .primaryTitle {
