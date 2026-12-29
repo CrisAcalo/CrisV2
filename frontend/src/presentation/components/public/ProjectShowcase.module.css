@@ -37,6 +37,11 @@
     var(--portfolio-input);
 }
 
+.portraitCardMedia {
+  width: 100%;
+  aspect-ratio: 16 / 10;
+}
+
 .stage[data-orientation='portrait'] .portraitMedia {
   width: 100%;
   aspect-ratio: 4 / 5;
@@ -47,48 +52,119 @@
   inset: 0;
   display: grid;
   place-items: center;
-  padding: 1.05rem 3.25rem 2.35rem;
+  padding: 1rem 3.4rem 1.85rem;
+}
+
+.mobileStageCompact {
+  padding: .5rem 2.85rem;
 }
 
 .mobileDeviceFrame {
   position: relative;
+  display: inline-flex;
   height: 100%;
   max-width: 100%;
-  aspect-ratio: 9 / 19.5;
-  padding: .34rem;
-  border-radius: 1.55rem;
+  padding: .28rem;
+  border-radius: 1.25rem;
   border: 1px solid rgba(148, 163, 184, .34);
   background: linear-gradient(160deg, #1e293b 0%, #090e1a 100%);
   box-shadow:
-    0 20px 44px rgba(2, 6, 23, .45),
+    0 18px 40px rgba(2, 6, 23, .42),
     inset 0 1px 0 rgba(255, 255, 255, .14);
 }
 
-.mobileSpeaker {
-  position: absolute;
-  top: .56rem;
-  left: 50%;
-  z-index: 3;
-  width: 2.35rem;
-  height: .22rem;
-  border-radius: 999px;
-  background: rgba(15, 23, 42, .65);
-  transform: translateX(-50%);
-  pointer-events: none;
+.mobileDeviceFrameCompact {
+  padding: 3px;
+  border-radius: .78rem;
 }
 
 .mobileScreen {
   position: relative;
-  width: 100%;
   height: 100%;
+  aspect-ratio: 9 / 20;
+  max-width: 100%;
   overflow: hidden;
-  border-radius: 1.22rem;
+  border-radius: .92rem;
   background: #0b1120;
 }
 
-.mobileScreen img {
-  object-fit: cover !important;
-  object-position: top center;
+.mobileScreenCompact {
+  border-radius: .53rem;
+}
+
+.mobileScreen img,
+.mobileCardScreen img {
+  object-fit: contain !important;
+  object-position: center;
+}
+
+/* Multi-screen mobile triptych preview for compact 16:10 grid cards */
+.mobileCardStage {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: .5rem 2.75rem;
+  overflow: hidden;
+}
+
+.mobileCardCenterPhone {
+  position: relative;
+  z-index: 2;
+  display: inline-flex;
+  flex: none;
+  height: 100%;
+  padding: 3px;
+  border-radius: .78rem;
+  border: 1px solid color-mix(in srgb, var(--portfolio-action) 42%, rgba(148, 163, 184, .4));
+  background: linear-gradient(160deg, #1e293b 0%, #0a101d 100%);
+  box-shadow:
+    0 14px 30px rgba(2, 6, 23, .5),
+    0 0 0 1px rgba(255, 255, 255, .08) inset;
+}
+
+.mobileSidePhone {
+  position: relative;
+  z-index: 1;
+  display: inline-flex;
+  flex: none;
+  height: 82%;
+  padding: 2.5px;
+  border-radius: .66rem;
+  border: 1px solid rgba(148, 163, 184, .28);
+  background: linear-gradient(160deg, #1e293b 0%, #0a101d 100%);
+  box-shadow: 0 10px 22px rgba(2, 6, 23, .36);
+  opacity: .72;
+  cursor: pointer;
+  transition: opacity 160ms ease, transform 160ms ease;
+}
+
+.mobileSidePhone:hover {
+  opacity: .95;
+}
+
+.mobileSideLeft {
+  margin-right: -.55rem;
+  transform: perspective(600px) rotateY(8deg) translateY(3px);
+}
+
+.mobileSideRight {
+  margin-left: -.55rem;
+  transform: perspective(600px) rotateY(-8deg) translateY(3px);
+}
+
+.mobileCardScreen {
+  position: relative;
+  height: 100%;
+  aspect-ratio: 9 / 20;
+  overflow: hidden;
+  border-radius: .53rem;
+  background: #0b1120;
+}
+
+.mobileSidePhone .mobileCardScreen {
+  border-radius: .45rem;
 }
 
 .navBtn {
@@ -202,8 +278,8 @@
 }
 
 .thumbBtnPortrait {
-  width: 2.85rem;
-  aspect-ratio: 9 / 16;
+  width: 2.45rem;
+  aspect-ratio: 9 / 20;
 }
 
 .thumbBtn img {

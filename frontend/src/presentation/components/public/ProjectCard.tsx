@@ -127,6 +127,7 @@ export function ProjectGridCard({
             src={imageUrl}
             gallery={images}
             title={project.title}
+            variant="card"
             optimized={canOptimizeProjectImage(imageUrl)}
             sizes="(min-width: 1100px) 23rem, (min-width: 640px) 46vw, 92vw"
           />
