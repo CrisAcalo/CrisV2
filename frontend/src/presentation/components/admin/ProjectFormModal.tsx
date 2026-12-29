@@ -5,7 +5,7 @@ import { Controller, useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { toast } from 'sonner';
-import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Eye, EyeOff, Plus, Star, Trash2 } from 'lucide-react';
 import { Modal } from '../common/Modal';
 import { SkillSelector } from '../common/SkillSelector';
 import { useCreateProject, useUpdateProject } from '../../hooks/useProjects';
@@ -22,14 +22,15 @@ const caseStudyFields = [
   { key: 'decision', label: 'Decisión técnica' },
   { key: 'outcome', label: 'Resultado' },
 ] as const;
-const caseStudyText = z.string().trim().max(900, 'Usa un máximo de 900 caracteres');
-const MAX_GALLERY_ITEMS = 12;
+const caseStudyText = z.string().trim().max(1500, 'Usa un máximo de 1500 caracteres');
+const MAX_GALLERY_ITEMS = 30;
 
 const schema = z.object({
   title: z.string().trim().min(1, 'Escribe el título del proyecto'),
   description: z.string().trim(),
   imageUrl: projectImageUrlField,
   galleryUrls: z.array(projectImageUrlField).max(MAX_GALLERY_ITEMS, `Máximo ${MAX_GALLERY_ITEMS} capturas en la galería`),
+  hiddenGalleryUrls: z.array(projectImageUrlField).max(MAX_GALLERY_ITEMS, `Máximo ${MAX_GALLERY_ITEMS} capturas ocultas`),
   liveUrl: httpUrlField,
   repoUrl: httpUrlField,
   skillIds: z.array(z.string()),
@@ -40,7 +41,7 @@ const schema = z.object({
 
 type Values = z.infer<typeof schema>;
 const defaults: Values = {
-  title: '', description: '', imageUrl: '', galleryUrls: [], liveUrl: '', repoUrl: '', skillIds: [], isPublished: false, isFeatured: false,
+  title: '', description: '', imageUrl: '', galleryUrls: [], hiddenGalleryUrls: [], liveUrl: '', repoUrl: '', skillIds: [], isPublished: false, isFeatured: false,
   caseStudy: { problem: '', contribution: '', decision: '', outcome: '' },
 };
 
@@ -57,11 +58,13 @@ export function ProjectFormModal({ isOpen, onClose, projectToEdit }: {
   const [galleryError, setGalleryError] = useState<string | null>(null);
   const featureHint = useId();
   const galleryInputId = useId();
-  const { register, handleSubmit, control, reset, setError, formState: { dirtyFields, errors, isSubmitting } } = useForm<Values>({
+  const { register, handleSubmit, control, reset, setError, setValue, formState: { dirtyFields, errors, isSubmitting } } = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: defaults,
   });
   const isPublished = useWatch({ control, name: 'isPublished' });
+  const currentImageUrl = useWatch({ control, name: 'imageUrl' });
+  const hiddenGalleryUrls = useWatch({ control, name: 'hiddenGalleryUrls' }) ?? [];
   const busy = isSubmitting || creatingSkill;
 
   useEffect(() => {
@@ -71,6 +74,7 @@ export function ProjectFormModal({ isOpen, onClose, projectToEdit }: {
       description: projectToEdit.description ?? '',
       imageUrl: projectToEdit.imageUrl ?? '',
       galleryUrls: projectToEdit.galleryUrls ?? [],
+      hiddenGalleryUrls: projectToEdit.hiddenGalleryUrls ?? [],
       liveUrl: projectToEdit.liveUrl ?? '',
       repoUrl: projectToEdit.repoUrl ?? '',
       skillIds: projectToEdit.skills?.map((skill) => skill.id) ?? [],
@@ -86,16 +90,35 @@ export function ProjectFormModal({ isOpen, onClose, projectToEdit }: {
     onClose();
   }
 
+  function toggleHiddenUrl(url: string) {
+    const exists = hiddenGalleryUrls.includes(url);
+    const next = exists
+      ? hiddenGalleryUrls.filter((item) => item !== url)
+      : [...hiddenGalleryUrls, url];
+    setValue('hiddenGalleryUrls', next, { shouldDirty: true });
+  }
+
+  function setAsCover(url: string) {
+    setValue('imageUrl', url, { shouldDirty: true, shouldValidate: true });
+    if (hiddenGalleryUrls.includes(url)) {
+      setValue('hiddenGalleryUrls', hiddenGalleryUrls.filter((item) => item !== url), { shouldDirty: true });
+    }
+  }
+
   async function submit(data: Values) {
     const caseStudy: ProjectCaseStudy = {};
     for (const { key } of caseStudyFields) {
       if (data.caseStudy[key]) caseStudy[key] = data.caseStudy[key];
     }
     const cleanGallery = [...new Set(data.galleryUrls.map((url) => url.trim()).filter(Boolean))];
+    const allowedSet = new Set([data.imageUrl.trim(), ...cleanGallery].filter(Boolean));
+    const cleanHidden = [...new Set(data.hiddenGalleryUrls.map((url) => url.trim()).filter((url) => allowedSet.has(url)))];
+
     const payload = {
       ...data,
       imageUrl: data.imageUrl || null,
       galleryUrls: cleanGallery,
+      hiddenGalleryUrls: cleanHidden,
       repoUrl: data.repoUrl || null,
       liveUrl: data.liveUrl || null,
       // Saving an unrelated edit must not reclaim the spotlight from another project.
@@ -167,6 +190,10 @@ export function ProjectFormModal({ isOpen, onClose, projectToEdit }: {
           control={control}
           render={({ field, fieldState }) => {
             const urls = field.value ?? [];
+            const hiddenSet = new Set(hiddenGalleryUrls);
+            const hiddenCount = urls.filter((url) => hiddenSet.has(url)).length;
+            const visibleCount = urls.length - hiddenCount;
+
             const addUrl = () => {
               const candidate = publicImageUrl(newGalleryUrl);
               if (!candidate) {
@@ -193,13 +220,20 @@ export function ProjectFormModal({ isOpen, onClose, projectToEdit }: {
               field.onChange(next);
             };
             const removeUrl = (index: number) => {
+              const removed = urls[index];
               field.onChange(urls.filter((_, idx) => idx !== index));
+              if (removed && hiddenSet.has(removed)) {
+                setValue('hiddenGalleryUrls', hiddenGalleryUrls.filter((item) => item !== removed), { shouldDirty: true });
+              }
             };
 
             return (
               <details className={styles.disclosure} open={urls.length > 0 || Boolean(fieldState.error) ? true : undefined}>
                 <summary>
-                  Galería de capturas <span className={styles.hint}>({urls.length}/{MAX_GALLERY_ITEMS})</span>
+                  Galería de capturas{' '}
+                  <span className={styles.hint}>
+                    ({visibleCount} visibles{hiddenCount > 0 ? ` · ${hiddenCount} ocultas` : ''} / {MAX_GALLERY_ITEMS})
+                  </span>
                 </summary>
                 <div className={styles.galleryEditor}>
                   <div className={styles.galleryInputRow}>
@@ -236,28 +270,62 @@ export function ProjectFormModal({ isOpen, onClose, projectToEdit }: {
                   )}
                   {urls.length > 0 ? (
                     <ul className={styles.galleryList} aria-label="Capturas configuradas">
-                      {urls.map((url, index) => (
-                        <li key={url} className={styles.galleryItem}>
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img src={url} alt={`Captura ${index + 1}`} className={styles.galleryThumb} loading="lazy" />
-                          <span className={styles.galleryUrl} title={url}>{url}</span>
-                          <div className={styles.galleryItemActions}>
-                            <button type="button" className={styles.iconBtn} onClick={() => moveUrl(index, -1)} disabled={isSubmitting || index === 0} aria-label={`Subir captura ${index + 1}`}>
-                              <ArrowUp size={15} aria-hidden="true" />
-                            </button>
-                            <button type="button" className={styles.iconBtn} onClick={() => moveUrl(index, 1)} disabled={isSubmitting || index === urls.length - 1} aria-label={`Bajar captura ${index + 1}`}>
-                              <ArrowDown size={15} aria-hidden="true" />
-                            </button>
-                            <button type="button" className={`${styles.iconBtn} ${styles.iconBtnDanger}`} onClick={() => removeUrl(index)} disabled={isSubmitting} aria-label={`Quitar captura ${index + 1}`}>
-                              <Trash2 size={15} aria-hidden="true" />
-                            </button>
-                          </div>
-                        </li>
-                      ))}
+                      {urls.map((url, index) => {
+                        const isHidden = hiddenSet.has(url);
+                        const isCover = currentImageUrl?.trim() === url;
+                        return (
+                          <li key={url} className={`${styles.galleryItem} ${isHidden ? styles.galleryItemHidden : ''}`}>
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img src={url} alt={`Captura ${index + 1}`} className={styles.galleryThumb} loading="lazy" />
+                            <div className={styles.galleryMeta}>
+                              <span className={styles.galleryUrl} title={url}>{url}</span>
+                              <div className={styles.galleryBadges}>
+                                {isCover && <span className={styles.galleryBadgeCover}>Portada</span>}
+                                {isHidden && <span className={styles.galleryBadgeHidden}>Oculta en portafolio</span>}
+                              </div>
+                            </div>
+                            <div className={styles.galleryItemActions}>
+                              <button
+                                type="button"
+                                className={`${styles.iconBtn} ${!isHidden ? styles.iconBtnVisible : styles.iconBtnMuted}`}
+                                onClick={() => toggleHiddenUrl(url)}
+                                disabled={isSubmitting}
+                                aria-pressed={!isHidden}
+                                aria-label={isHidden ? `Mostrar captura ${index + 1} en portafolio` : `Ocultar captura ${index + 1} del portafolio`}
+                                title={isHidden ? 'Mostrar en el portafolio público' : 'Ocultar del portafolio público'}
+                              >
+                                {isHidden ? <EyeOff size={15} aria-hidden="true" /> : <Eye size={15} aria-hidden="true" />}
+                              </button>
+                              <button
+                                type="button"
+                                className={`${styles.iconBtn} ${isCover ? styles.iconBtnCover : ''}`}
+                                onClick={() => setAsCover(url)}
+                                disabled={isSubmitting || isCover}
+                                aria-label={`Usar captura ${index + 1} como portada`}
+                                title={isCover ? 'Imagen principal actual' : 'Usar como imagen principal'}
+                              >
+                                <Star size={15} aria-hidden="true" />
+                              </button>
+                              <button type="button" className={styles.iconBtn} onClick={() => moveUrl(index, -1)} disabled={isSubmitting || index === 0} aria-label={`Subir captura ${index + 1}`}>
+                                <ArrowUp size={15} aria-hidden="true" />
+                              </button>
+                              <button type="button" className={styles.iconBtn} onClick={() => moveUrl(index, 1)} disabled={isSubmitting || index === urls.length - 1} aria-label={`Bajar captura ${index + 1}`}>
+                                <ArrowDown size={15} aria-hidden="true" />
+                              </button>
+                              <button type="button" className={`${styles.iconBtn} ${styles.iconBtnDanger}`} onClick={() => removeUrl(index)} disabled={isSubmitting} aria-label={`Quitar captura ${index + 1}`}>
+                                <Trash2 size={15} aria-hidden="true" />
+                              </button>
+                            </div>
+                          </li>
+                        );
+                      })}
                     </ul>
                   ) : (
                     <p className={styles.hint}>Opcional: agrega capturas adicionales para activar el carrusel y la vista ampliada en el portafolio.</p>
                   )}
+                  <p className={styles.hint}>
+                    Usa el ícono de ojo para mostrar u ocultar cada captura en el portafolio público sin eliminarla, y la estrella para elegir la portada.
+                  </p>
                 </div>
               </details>
             );
@@ -280,8 +348,8 @@ export function ProjectFormModal({ isOpen, onClose, projectToEdit }: {
               <AdminTextarea
                 key={key}
                 label={label}
-                rows={3}
-                maxLength={900}
+                rows={4}
+                maxLength={1500}
                 {...register(`caseStudy.${key}`)}
                 error={errors.caseStudy?.[key]?.message}
               />

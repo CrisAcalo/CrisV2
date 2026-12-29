@@ -254,6 +254,30 @@ test('project galleryUrls validates local /projects assets, deduplicates, and re
     assert.equal(detail.status, 200);
     assert.equal(detail.body.data.galleryUrls.length, 2);
 
+    // Hide cover image via hiddenGalleryUrls: public omits hidden & falls back to first visible, admin sees full lists
+    const hideCover = await request(`/api/projects/${valid.body.data.id}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+            hiddenGalleryUrls: ['/projects/eclipttica-crm/01-agentes-ia.webp'],
+        }),
+    });
+    assert.equal(hideCover.status, 200);
+    assert.deepEqual(hideCover.body.data.hiddenGalleryUrls, ['/projects/eclipttica-crm/01-agentes-ia.webp']);
+
+    const publicAfterHide = await request(`/api/projects/${valid.body.data.id}`);
+    assert.equal(publicAfterHide.status, 200);
+    assert.equal(publicAfterHide.body.data.imageUrl, '/projects/eclipttica-crm/02-agente-metricas-runs.webp');
+    assert.deepEqual(publicAfterHide.body.data.galleryUrls, ['/projects/eclipttica-crm/02-agente-metricas-runs.webp']);
+    assert.equal(publicAfterHide.body.data.hiddenGalleryUrls, undefined);
+
+    const adminAfterHide = await request(`/api/projects/${valid.body.data.id}`, {
+        headers: { Authorization: `Bearer ${token}` },
+    });
+    assert.equal(adminAfterHide.status, 200);
+    assert.equal(adminAfterHide.body.data.galleryUrls.length, 2);
+    assert.deepEqual(adminAfterHide.body.data.hiddenGalleryUrls, ['/projects/eclipttica-crm/01-agentes-ia.webp']);
+
     const traversal = await request('/api/projects', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },

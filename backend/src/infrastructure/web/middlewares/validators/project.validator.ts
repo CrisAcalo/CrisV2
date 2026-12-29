@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 const LOCAL_PROJECT_IMAGE_PATTERN = /^\/projects\/[a-z0-9-]+\/[a-z0-9-]+\.(?:webp|png|jpe?g|avif)$/i;
+export const MAX_PROJECT_GALLERY_ITEMS = 30;
 
 function isValidProjectImageUrl(value: string): boolean {
     if (LOCAL_PROJECT_IMAGE_PATTERN.test(value)) return true;
@@ -19,9 +20,13 @@ const projectImageUrl = z
 
 const galleryUrls = z
     .array(projectImageUrl)
-    .max(12, 'Máximo 12 imágenes en la galería');
+    .max(MAX_PROJECT_GALLERY_ITEMS, `Máximo ${MAX_PROJECT_GALLERY_ITEMS} imágenes en la galería`);
 
-const caseStudyText = z.string().trim().min(1).max(900).optional();
+const hiddenGalleryUrls = z
+    .array(projectImageUrl)
+    .max(MAX_PROJECT_GALLERY_ITEMS, `Máximo ${MAX_PROJECT_GALLERY_ITEMS} imágenes ocultas`);
+
+const caseStudyText = z.string().trim().min(1).max(1500).optional();
 const caseStudy = z.object({
     problem: caseStudyText,
     contribution: caseStudyText,
@@ -35,6 +40,7 @@ export const createProjectSchema = z.object({
         description: z.string().default(''),
         imageUrl: projectImageUrl.optional().nullable(),
         galleryUrls: galleryUrls.optional().default([]),
+        hiddenGalleryUrls: hiddenGalleryUrls.optional().default([]),
         skillIds: z.array(z.string().uuid()).optional().default([]),
         repoUrl: z.string().url('URL de repositorio no válida').optional().nullable(),
         liveUrl: z.string().url('URL en vivo no válida').optional().nullable(),
@@ -50,6 +56,7 @@ export const updateProjectSchema = z.object({
         description: z.string().optional(),
         imageUrl: projectImageUrl.optional().nullable(),
         galleryUrls: galleryUrls.optional(),
+        hiddenGalleryUrls: hiddenGalleryUrls.optional(),
         skillIds: z.array(z.string().uuid()).optional(),
         repoUrl: z.string().url('URL de repositorio no válida').optional().nullable(),
         liveUrl: z.string().url('URL en vivo no válida').optional().nullable(),

@@ -19,7 +19,7 @@ export async function ProjectsSection({ projects }: { projects: Project[] }) {
   if (!ordered.length) return null;
 
   const entries = ordered.map((project) => {
-    const images = collectProjectImages(project.imageUrl, project.galleryUrls);
+    const images = collectProjectImages(project.imageUrl, project.galleryUrls, project.hiddenGalleryUrls);
     return {
       project,
       images,
@@ -38,7 +38,7 @@ export async function ProjectsSection({ projects }: { projects: Project[] }) {
     ? getProjectChapters(detail.caseStudy, `proyecto-${detail.id}-caso`)
     : candidate?.chapters ?? [];
   const showcaseImages = detail
-    ? collectProjectImages(detail.imageUrl, detail.galleryUrls)
+    ? collectProjectImages(detail.imageUrl, detail.galleryUrls, detail.hiddenGalleryUrls)
     : candidate?.images ?? [];
   const showcaseImage = showcaseImages[0] ?? null;
   const showcaseId = showcaseImage && showcaseChapters.length > 1 ? candidate?.project.id : undefined;

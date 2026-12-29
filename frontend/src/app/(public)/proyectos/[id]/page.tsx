@@ -51,7 +51,7 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
   const project = await getPublicProject(id);
   if (!project) notFound();
 
-  const images = collectProjectImages(project.imageUrl, project.galleryUrls);
+  const images = collectProjectImages(project.imageUrl, project.galleryUrls, project.hiddenGalleryUrls);
   const imageUrl = images[0] ?? null;
   const hasLinks = publicHttpUrl(project.repoUrl) || publicHttpUrl(project.liveUrl);
   const chapters = getProjectChapters(project.caseStudy);

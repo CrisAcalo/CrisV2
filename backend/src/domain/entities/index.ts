@@ -33,6 +33,7 @@ export interface Project {
     description: string;
     imageUrl?: string | null;
     galleryUrls?: string[];
+    hiddenGalleryUrls?: string[];
     repoUrl?: string | null;
     liveUrl?: string | null;
     isPublished: boolean;

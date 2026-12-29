@@ -254,7 +254,7 @@ textarea.control { resize: vertical; }
   margin: 0;
   padding: 0;
   list-style: none;
-  max-height: 13rem;
+  max-height: 22rem;
   overflow-y: auto;
 }
 
@@ -262,10 +262,20 @@ textarea.control { resize: vertical; }
   display: flex;
   align-items: center;
   gap: .65rem;
-  padding: .35rem .5rem;
+  padding: .4rem .55rem;
   border: 1px solid var(--admin-border, var(--surface-border));
   border-radius: .4rem;
   background: var(--admin-subtle, var(--surface-raised));
+  transition: opacity 150ms ease, border-color 150ms ease;
+}
+
+.galleryItemHidden {
+  opacity: .58;
+  border-style: dashed;
+}
+
+.galleryItemHidden .galleryThumb {
+  filter: grayscale(.85);
 }
 
 .galleryThumb {
@@ -278,14 +288,46 @@ textarea.control { resize: vertical; }
   background: var(--admin-surface, var(--surface));
 }
 
-.galleryUrl {
+.galleryMeta {
   flex: 1;
   min-width: 0;
+  display: grid;
+  gap: .2rem;
+}
+
+.galleryUrl {
   font-size: .8125rem;
   color: var(--admin-copy, var(--text-secondary));
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+
+.galleryBadges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .3rem;
+}
+
+.galleryBadgeCover,
+.galleryBadgeHidden {
+  display: inline-flex;
+  align-items: center;
+  padding: .08rem .42rem;
+  border-radius: 999px;
+  font-size: .6875rem;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.galleryBadgeCover {
+  background: var(--admin-soft-accent, var(--accent-faint));
+  color: var(--admin-accent, var(--accent));
+}
+
+.galleryBadgeHidden {
+  background: rgba(148, 163, 184, .18);
+  color: var(--admin-muted, var(--text-muted));
 }
 
 .galleryItemActions {
@@ -304,6 +346,21 @@ textarea.control { resize: vertical; }
   background: var(--admin-surface, var(--surface));
   color: var(--admin-copy, var(--text-secondary));
   cursor: pointer;
+}
+
+.iconBtnVisible {
+  color: var(--admin-accent, var(--accent));
+}
+
+.iconBtnMuted {
+  color: var(--admin-muted, var(--text-muted));
+}
+
+.iconBtnCover {
+  border-color: var(--admin-accent, var(--accent));
+  background: var(--admin-soft-accent, var(--accent-faint));
+  color: var(--admin-accent, var(--accent));
+  opacity: 1 !important;
 }
 
 .iconBtn:hover:not(:disabled) {

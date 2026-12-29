@@ -30,15 +30,27 @@ const PORTFOLIO_PROJECTS: PortfolioProjectSeed[] = [
         slug: 'eclipttica-crm',
         title: 'ECLIPTTICA — Módulos CRM IA y Prospección',
         description:
-            'Suite de módulos propios sobre CRM SaaS multicanal: agentes conversacionales IA con memoria y herramientas, agendamiento bidireccional en Google Calendar, inteligencia competitiva multimodal para Instagram Reels y prospección B2B con SuperCias y mapa radial Leaflet.',
+            'Proyecto insignia desarrollado sobre un CRM SaaS multicanal en producción: diseñé e implementé end-to-end un ecosistema de automatización comercial con IA compuesto por un motor de Agentes IA multi-proveedor (memoria persistente por contacto, prompts versionados por capas, catálogos globales, enrutamiento ponderado y agendamiento bidireccional en Google Calendar), un módulo multimodal de Instagram Intelligence (Score Viral, análisis de reels, generador de guiones exportables a PDF/Word y asistente IA contextual por proyecto, perfil o video) y un motor de prospección B2B con importación SuperCias y mapa radial Leaflet.',
         imageUrl: '/projects/eclipttica-crm/01-dashboard-analytics.webp',
         galleryUrls: [
             '/projects/eclipttica-crm/01-dashboard-analytics.webp',
             '/projects/eclipttica-crm/02-agentes-ia.webp',
-            '/projects/eclipttica-crm/03-agente-metricas-runs.webp',
+            '/projects/eclipttica-crm/10-conversacion-agente-ia-inbox.webp',
             '/projects/eclipttica-crm/04-perfil-cliente-agente-ia.webp',
+            '/projects/eclipttica-crm/03-agente-metricas-runs.webp',
+            '/projects/eclipttica-crm/11-agente-prompts-capas.webp',
+            '/projects/eclipttica-crm/12-agente-catalogos.webp',
+            '/projects/eclipttica-crm/13-agente-canal-pipeline.webp',
+            '/projects/eclipttica-crm/14-agente-enrutamiento-asesores.webp',
+            '/projects/eclipttica-crm/15-agente-reglas-pausa.webp',
+            '/projects/eclipttica-crm/16-agente-calendario-config.webp',
             '/projects/eclipttica-crm/05-asignaciones-cartera.webp',
             '/projects/eclipttica-crm/06-instagram-intelligence.webp',
+            '/projects/eclipttica-crm/21-ig-asistente-video-analisis.webp',
+            '/projects/eclipttica-crm/20-ig-asistente-perfil.webp',
+            '/projects/eclipttica-crm/19-ig-asistente-proyecto.webp',
+            '/projects/eclipttica-crm/17-ig-guiones-interfaz.webp',
+            '/projects/eclipttica-crm/18-ig-guion-pdf-descargado.webp',
             '/projects/eclipttica-crm/07-prospeccion-supercias.webp',
             '/projects/eclipttica-crm/08-prospeccion-mapa-leaflet.webp',
             '/projects/eclipttica-crm/09-google-calendar-recordatorios.webp',
@@ -51,13 +63,13 @@ const PORTFOLIO_PROJECTS: PortfolioProjectSeed[] = [
         skills: ['TypeScript', 'Node.js', 'React.js', 'PostgreSQL', 'Tailwind CSS', 'FFmpeg', 'Leaflet', 'Gemini', 'n8n'],
         caseStudy: {
             problem:
-                'Los equipos comerciales sobre el CRM atendían leads manualmente por WhatsApp sin calificación automatizada, perdían citas por falta de sincronización con Google Calendar y dependían de hojas externas para analizar competencia en Instagram y prospectar empresas locales.',
+                'El CRM base gestionaba mensajería multicanal pero dependía de atención 100 % manual: los leads de WhatsApp e Instagram se enfriaban fuera de horario, no existía perfilamiento estructurado ni memoria comercial por cliente, las citas se coordinaban sin control de disponibilidad real y los equipos de marketing y ventas trabajaban a ciegas en hojas dispersas para analizar competencia en Instagram o prospectar empresas locales.',
             contribution:
-                'Diseñé e implementé end-to-end (migraciones SQL, servicios backend, workers y UI React) el motor de Agentes IA con prompts versionados por capas, métricas de ejecuciones y notas de voz; la integración OAuth bidireccional con Google Calendar y recordatorios; Instagram Intelligence con Score Viral ponderado y análisis FFmpeg + Whisper + Gemini Vision; y el módulo de Base de Clientes (importador SuperCias CIIU + búsqueda radial con Google Places y Leaflet).',
+                'Arquitecté y construí de extremo a extremo (migraciones SQL, servicios backend, workers asíncronos y UI React) cinco módulos propios: (1) Motor de Agentes IA (OpenAI, Gemini y Anthropic) con prompts versionados por capas, transcripción de notas de voz vía Whisper, catálogos globales como fuente de verdad, perfil/memoria estructurada por contacto, reglas de pausa por intervención humana o etapa del pipeline, enrutamiento ponderado de asesores y panel de telemetría de ejecuciones; (2) Integración OAuth bidireccional con Google Calendar y recordatorios automatizados por WhatsApp; (3) Dashboard global de asignaciones y cartera por asesor; (4) Instagram Intelligence con pipeline FFmpeg + Whisper + Gemini Vision, Score Viral ponderado, matriz de cuadrantes por perfil, generador de guiones con exportación nativa a PDF/Word y asistente IA contextualizable al proyecto completo, a un perfil o a un reel específico; y (5) Base de Clientes B2B con importador SuperCias CIIU y búsqueda georreferenciada con Google Places + Leaflet.',
             decision:
-                'Separé el runtime de agentes en contratos JSON estructurados con debounce configurable, reglas de pausa por etapa del pipeline y catálogos globales compartidos, aislando los pipelines pesados de video e importación masiva en colas asíncronas con monitoreo por ejecución.',
+                'Desacoplé el runtime de agentes mediante contratos JSON deterministas, debounce configurable para agrupar ráfagas de mensajes y memoria incremental por contacto separada del historial de chat, evitando alucinaciones de precios mediante consultas controladas a Catálogos Globales y previniendo dobles reservas con verificación de disponibilidad en Google Calendar. Para Instagram Intelligence y prospección masiva aislé el procesamiento multimedia (FFmpeg/Whisper/Vision) y scraping en trabajos asíncronos con trazabilidad por ejecución, y construí la exportación PDF/DOCX de guiones directamente en cliente con línea de tiempo y notas de producción listas para grabación.',
             outcome:
-                'El CRM pasó de mensajería reactiva a operación asistida por IA con trazabilidad de latencia, tokens e intenciones por ejecución, agendamiento sin doble reserva y prospección B2B georreferenciada lista para activar campañas y agentes comerciales.',
+                'Transformó un CRM reactivo en una plataforma comercial inteligente end-to-end capaz de atender, perfilar, cotizar, agendar citas y transferir leads calificados de forma autónoma con observabilidad completa de latencia, tokens e intenciones. Paralelamente, unificó en el mismo ecosistema la inteligencia creativa de contenido (del análisis viral y consultas al asistente IA hasta el guion descargable en PDF) y la prospección B2B georreferenciada lista para alimentar pipelines y campañas.',
         },
     },
     {

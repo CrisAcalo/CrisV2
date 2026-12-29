@@ -100,16 +100,17 @@ model ProjectSkill {
 // techStack removed — skills now via ProjectSkill
 
 model Project {
-  id          String   @id @default(uuid())
-  title       String
-  description String
-  imageUrl    String?
-  galleryUrls String[] @default([])
-  repoUrl     String?
-  liveUrl     String?
-  isPublished Boolean  @default(false)
-  isFeatured  Boolean  @default(false)
-  caseStudy   Json?
+  id                String   @id @default(uuid())
+  title             String
+  description       String
+  imageUrl          String?
+  galleryUrls       String[] @default([])
+  hiddenGalleryUrls String[] @default([])
+  repoUrl           String?
+  liveUrl           String?
+  isPublished       Boolean  @default(false)
+  isFeatured        Boolean  @default(false)
+  caseStudy         Json?
 
   skills ProjectSkill[]
 

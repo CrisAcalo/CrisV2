@@ -43,6 +43,7 @@ function mapProject(raw: Prisma.ProjectGetPayload<typeof WITH_SKILLS>): Project 
     return {
         ...raw,
         galleryUrls: raw.galleryUrls ?? [],
+        hiddenGalleryUrls: raw.hiddenGalleryUrls ?? [],
         caseStudy: mapCaseStudy(raw.caseStudy),
         skills: raw.skills.map(({ skill }) => skill),
     };
@@ -76,10 +77,11 @@ export class PrismaProjectRepository implements IProjectRepository {
     }
 
     async create(data: ProjectWrite): Promise<Project> {
-        const { skillIds, caseStudy, galleryUrls, ...fields } = data;
+        const { skillIds, caseStudy, galleryUrls, hiddenGalleryUrls, ...fields } = data;
         const input = {
             ...fields,
             galleryUrls: normalizeGalleryUrls(galleryUrls) ?? [],
+            hiddenGalleryUrls: normalizeGalleryUrls(hiddenGalleryUrls) ?? [],
             caseStudy: caseStudyForPrisma(caseStudy),
             skills: skillIds?.length
                 ? { create: [...new Set(skillIds)].map((skillId) => ({ skillId })) }
@@ -97,13 +99,15 @@ export class PrismaProjectRepository implements IProjectRepository {
     }
 
     async update(id: string, data: Partial<ProjectWrite>): Promise<Project | null> {
-        const { skillIds, caseStudy, isFeatured, galleryUrls, ...fields } = data;
+        const { skillIds, caseStudy, isFeatured, galleryUrls, hiddenGalleryUrls, ...fields } = data;
         const normalizedGallery = normalizeGalleryUrls(galleryUrls);
+        const normalizedHidden = normalizeGalleryUrls(hiddenGalleryUrls);
         const update = (db: Prisma.TransactionClient) => db.project.update({
             where: { id, deletedAt: null },
             data: {
                 ...fields,
                 ...(normalizedGallery !== undefined ? { galleryUrls: normalizedGallery } : {}),
+                ...(normalizedHidden !== undefined ? { hiddenGalleryUrls: normalizedHidden } : {}),
                 isFeatured: fields.isPublished === false ? false : isFeatured,
                 caseStudy: caseStudyForPrisma(caseStudy),
                 skills: skillIds === undefined ? undefined : {

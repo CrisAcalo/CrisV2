@@ -34,6 +34,7 @@ export interface Project {
     description: string;
     imageUrl?: string | null;
     galleryUrls?: string[];
+    hiddenGalleryUrls?: string[];
     skills: SkillRef[];
     repoUrl?: string | null;
     liveUrl?: string | null;

@@ -22,16 +22,16 @@ const projectController = new ProjectController(projectUseCases);
  *       properties:
  *         problem:
  *           type: string
- *           maxLength: 900
+ *           maxLength: 1500
  *         contribution:
  *           type: string
- *           maxLength: 900
+ *           maxLength: 1500
  *         decision:
  *           type: string
- *           maxLength: 900
+ *           maxLength: 1500
  *         outcome:
  *           type: string
- *           maxLength: 900
+ *           maxLength: 1500
  *     ProjectWrite:
  *       type: object
  *       properties:
@@ -45,10 +45,16 @@ const projectController = new ProjectController(projectUseCases);
  *           description: Public https:// URL or static path under /projects/<slug>/<file>.webp
  *         galleryUrls:
  *           type: array
- *           maxItems: 12
+ *           maxItems: 30
  *           items:
  *             type: string
- *           description: Additional project screenshots shown in the showcase gallery.
+ *           description: Additional project screenshots stored for the showcase gallery.
+ *         hiddenGalleryUrls:
+ *           type: array
+ *           maxItems: 30
+ *           items:
+ *             type: string
+ *           description: Subset of project image URLs hidden from public portfolio responses while preserved for admin toggling.
  *         repoUrl:
  *           type: string
  *           nullable: true
@@ -84,6 +90,11 @@ const projectController = new ProjectController(projectUseCases);
  *           type: array
  *           items:
  *             type: string
+ *         hiddenGalleryUrls:
+ *           type: array
+ *           items:
+ *             type: string
+ *           description: Returned only to authenticated ADMIN users; hidden images are omitted from public responses.
  *         skills:
  *           type: array
  *           items:

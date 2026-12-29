@@ -1,7 +1,22 @@
 import { Request, Response } from 'express';
 import { ProjectUseCases } from '../../../application/use-cases/ProjectUseCases';
+import { Project } from '../../../domain/entities';
 import { NotFoundError } from '../../../domain/errors/AppError';
 import { publicSkillReferences } from './publicSkillReferences';
+
+function projectPublicMedia(project: Project) {
+    const hidden = new Set(project.hiddenGalleryUrls ?? []);
+    const visibleGallery = (project.galleryUrls ?? []).filter((url) => !hidden.has(url));
+    const visibleImageUrl =
+        project.imageUrl && !hidden.has(project.imageUrl)
+            ? project.imageUrl
+            : visibleGallery[0] ?? null;
+
+    return {
+        imageUrl: visibleImageUrl,
+        galleryUrls: visibleGallery,
+    };
+}
 
 export class ProjectController {
     constructor(private projectUseCases: ProjectUseCases) { }
@@ -13,11 +28,16 @@ export class ProjectController {
             res.json({ status: 'success', data: projects });
             return;
         }
-        const publicProjects = projects.filter(project => project.isPublished).map(({ caseStudy, ...project }) => ({
-            ...project,
-            hasCaseStudy: !!caseStudy,
-            skills: publicSkillReferences(project.skills),
-        }));
+        const publicProjects = projects.filter(project => project.isPublished).map((fullProject) => {
+            const { caseStudy, hiddenGalleryUrls: _hidden, ...project } = fullProject;
+            void _hidden;
+            return {
+                ...project,
+                ...projectPublicMedia(fullProject),
+                hasCaseStudy: !!caseStudy,
+                skills: publicSkillReferences(project.skills),
+            };
+        });
         res.json({ status: 'success', data: publicProjects });
     }
 
@@ -26,10 +46,20 @@ export class ProjectController {
         if (req.user?.role !== 'ADMIN' && !project.isPublished) {
             throw new NotFoundError('Proyecto no encontrado');
         }
-        res.json({ status: 'success', data: req.user?.role === 'ADMIN' ? project : {
-            ...project,
-            skills: publicSkillReferences(project.skills),
-        } });
+        if (req.user?.role === 'ADMIN') {
+            res.json({ status: 'success', data: project });
+            return;
+        }
+        const { hiddenGalleryUrls: _hidden, ...publicProject } = project;
+        void _hidden;
+        res.json({
+            status: 'success',
+            data: {
+                ...publicProject,
+                ...projectPublicMedia(project),
+                skills: publicSkillReferences(project.skills),
+            },
+        });
     }
 
     createProject = async (req: Request, res: Response): Promise<void> => {

@@ -22,12 +22,18 @@ export function publicImageUrl(value: string | null | undefined): string | null 
 export function collectProjectImages(
   imageUrl?: string | null,
   galleryUrls?: string[] | null,
+  hiddenGalleryUrls?: string[] | null,
 ): string[] {
+  const hidden = new Set(
+    (hiddenGalleryUrls ?? [])
+      .map((raw) => publicImageUrl(raw))
+      .filter((value): value is string => Boolean(value)),
+  );
   const seen = new Set<string>();
   const images: string[] = [];
   for (const raw of [imageUrl, ...(galleryUrls ?? [])]) {
     const valid = publicImageUrl(raw);
-    if (!valid || seen.has(valid)) continue;
+    if (!valid || seen.has(valid) || hidden.has(valid)) continue;
     seen.add(valid);
     images.push(valid);
   }
