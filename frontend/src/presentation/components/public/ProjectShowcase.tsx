@@ -2,9 +2,14 @@
 
 import Image from 'next/image';
 import { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Maximize2, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Maximize2, ShieldCheck, X } from 'lucide-react';
 import { canOptimizeProjectImage } from '../../utils/projectImageOptimization';
 import { collectProjectImages } from '../../utils/publicHttpUrl';
+import {
+  hasSimulatedSensitiveData,
+  isLikelyPortraitProjectImage,
+  SIMULATED_DATA_DISCLAIMER_FULL,
+} from '../../utils/projectMediaHints';
 import { ProjectPreview } from './ProjectPreview';
 import styles from './ProjectShowcase.module.css';
 
@@ -39,6 +44,7 @@ export function ProjectShowcase({
   const [activeImage, setActiveImage] = useState(0);
   const [unavailable, setUnavailable] = useState<string[]>([]);
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [orientations, setOrientations] = useState<Record<string, 'portrait' | 'landscape'>>({});
 
   const story = chapters.filter((chapter) => chapter.title.trim() && chapter.text.trim());
   const allImages = collectProjectImages(imageUrl, galleryUrls);
@@ -48,6 +54,11 @@ export function ProjectShowcase({
   const hasGallery = images.length > 1;
   const guided = Boolean(source) && story.length > 1;
   const current = story[activeChapter] ?? story[0];
+  const currentOrientation = source
+    ? (orientations[source] ?? (isLikelyPortraitProjectImage(source) ? 'portrait' : 'landscape'))
+    : 'landscape';
+  const isPortrait = currentOrientation === 'portrait';
+  const showDisclaimer = hasSimulatedSensitiveData(allImages);
 
   const stepImage = (delta: -1 | 1) => {
     if (!images.length) return;
@@ -143,10 +154,16 @@ export function ProjectShowcase({
   if (!source && !story.length) return null;
 
   return (
-    <div className={styles.showcase} data-project-showcase data-guided={guided || undefined} data-compact={compact || undefined}>
+    <div
+      className={styles.showcase}
+      data-project-showcase
+      data-guided={guided || undefined}
+      data-compact={compact || undefined}
+      data-orientation={currentOrientation}
+    >
       {source && (
-        <figure ref={figure} className={styles.figure} data-showcase-frame>
-          <div className={styles.stage}>
+        <figure ref={figure} className={styles.figure} data-showcase-frame data-orientation={currentOrientation}>
+          <div className={styles.stage} data-orientation={currentOrientation}>
             <ProjectPreview
               key={source}
               src={source}
@@ -154,6 +171,9 @@ export function ProjectShowcase({
               optimized={canOptimizeProjectImage(source)}
               sizes="(min-width: 1280px) 47rem, (min-width: 900px) 60vw, 92vw"
               onUnavailable={() => setUnavailable((prev) => (prev.includes(source) ? prev : [...prev, source]))}
+              onOrientationChange={(detected) => {
+                setOrientations((prev) => (prev[source] === detected ? prev : { ...prev, [source]: detected }));
+              }}
             />
             {hasGallery && (
               <>
@@ -194,28 +214,38 @@ export function ProjectShowcase({
 
           {hasGallery && (
             <div className={styles.thumbs} role="tablist" aria-label={`Galería de capturas de ${title}`}>
-              {images.map((url, index) => (
-                <button
-                  key={url}
-                  type="button"
-                  role="tab"
-                  aria-selected={index === safeImageIndex}
-                  aria-label={`Ver captura ${index + 1}: ${formatCaptureLabel(url, index)}`}
-                  className={styles.thumbBtn}
-                  data-active={index === safeImageIndex || undefined}
-                  onClick={() => setActiveImage(index)}
-                >
-                  <Image
-                    src={url}
-                    alt=""
-                    fill
-                    sizes="96px"
-                    unoptimized={!canOptimizeProjectImage(url)}
-                    loading="lazy"
-                  />
-                </button>
-              ))}
+              {images.map((url, index) => {
+                const thumbPortrait = (orientations[url] ?? (isLikelyPortraitProjectImage(url) ? 'portrait' : 'landscape')) === 'portrait';
+                return (
+                  <button
+                    key={url}
+                    type="button"
+                    role="tab"
+                    aria-selected={index === safeImageIndex}
+                    aria-label={`Ver captura ${index + 1}: ${formatCaptureLabel(url, index)}`}
+                    className={`${styles.thumbBtn} ${thumbPortrait ? styles.thumbBtnPortrait : ''}`}
+                    data-active={index === safeImageIndex || undefined}
+                    onClick={() => setActiveImage(index)}
+                  >
+                    <Image
+                      src={url}
+                      alt=""
+                      fill
+                      sizes={thumbPortrait ? '56px' : '96px'}
+                      unoptimized={!canOptimizeProjectImage(url)}
+                      loading="lazy"
+                    />
+                  </button>
+                );
+              })}
             </div>
+          )}
+
+          {showDisclaimer && (
+            <p className={styles.privacyNotice} role="note" data-testid="simulated-data-disclaimer">
+              <ShieldCheck size={15} className={styles.privacyIcon} aria-hidden="true" />
+              <span>{SIMULATED_DATA_DISCLAIMER_FULL}</span>
+            </p>
           )}
 
           {guided && current && (
@@ -269,7 +299,7 @@ export function ProjectShowcase({
             <img
               src={source}
               alt={`Vista ampliada de ${title} — ${formatCaptureLabel(source, safeImageIndex)}`}
-              className={styles.lightboxImg}
+              className={`${styles.lightboxImg} ${isPortrait ? styles.lightboxImgPortrait : ''}`}
             />
             {hasGallery && (
               <>
@@ -292,6 +322,12 @@ export function ProjectShowcase({
               </>
             )}
           </div>
+          {showDisclaimer && (
+            <div className={styles.lightboxDisclaimer}>
+              <ShieldCheck size={14} aria-hidden="true" />
+              <span>{SIMULATED_DATA_DISCLAIMER_FULL}</span>
+            </div>
+          )}
         </dialog>
       )}
     </div>

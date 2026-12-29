@@ -42,4 +42,9 @@
   .article > :global(.portfolio-project-media) {
     grid-area: 1 / 2 / 3;
   }
+
+  .article > :global(.portfolio-project-media[data-orientation="portrait"]) {
+    justify-self: center;
+    align-self: center;
+  }
 }

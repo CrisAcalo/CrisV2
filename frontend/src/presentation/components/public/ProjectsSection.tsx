@@ -1,14 +1,16 @@
 import Link from 'next/link';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, ShieldCheck } from 'lucide-react';
 import type { Project } from '../../../domain/entities';
 import { getPublicProject } from '../../../infrastructure/api/publicApi';
 import { projectPath } from '../../utils/projectPath';
 import { canOptimizeProjectImage } from '../../utils/projectImageOptimization';
 import { collectProjectImages } from '../../utils/publicHttpUrl';
+import { hasSimulatedSensitiveData, SIMULATED_DATA_DISCLAIMER_SHORT } from '../../utils/projectMediaHints';
 import { ProjectPreview } from './ProjectPreview';
 import { ProjectShowcase } from './ProjectShowcase';
 import { getProjectChapters, ProjectLinks, ProjectTechnologies } from './ProjectContent';
 import styles from './ProjectsSection.module.css';
+import showcaseStyles from './ProjectShowcase.module.css';
 
 export async function ProjectsSection({ projects }: { projects: Project[] }) {
   const published = projects.filter((project) => project.isPublished && !project.deletedAt);
@@ -70,6 +72,12 @@ export async function ProjectsSection({ projects }: { projects: Project[] }) {
               <div className="portfolio-project-details">
                 {project.description?.trim() && <p>{project.description}</p>}
                 <ProjectTechnologies skills={project.skills} />
+                {!hasShowcase && hasSimulatedSensitiveData(images) && (
+                  <p className={showcaseStyles.cardPrivacyNote} role="note" data-testid="simulated-data-disclaimer">
+                    <ShieldCheck size={14} className={showcaseStyles.privacyIcon} aria-hidden="true" />
+                    <span>{SIMULATED_DATA_DISCLAIMER_SHORT}</span>
+                  </p>
+                )}
               </div>
               {hasShowcase ? (
                 <ProjectShowcase

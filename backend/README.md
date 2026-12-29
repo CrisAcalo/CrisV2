@@ -93,7 +93,7 @@ Para correr `npm run test:security`, apunta `SECURITY_TEST_DATABASE_URL` a una b
 | `npm run dev` | Inicia servidor de desarrollo con _nodemon_ y Hot-Reload. |
 | `npm run build` | Transpila todo TypeScript hacia JavaScript puro alojándolo en la carpeta `/dist/`. |
 | `npm run start` | Arranca el servidor listo para producción ejecutando los archivos dentro de `dist/`. |
-| `npm run projects:populate` | Valida (dry-run) o aplica (`-- --apply`) de forma idempotente los 14 proyectos del portafolio y sus 60 capturas WebP sin afectar otros registros. |
+| `npm run projects:populate` | Valida (dry-run) o aplica (`-- --apply`) de forma idempotente los 14 proyectos del portafolio y sus 66 capturas WebP sin afectar otros registros. |
 | `npx prisma studio` | Abre una pestaña en tu UI con un manejador visual de tablas estilo DBeaver para ver la base de datos en crudo. |
 | `npx prisma db seed` | Ejecuta el script de semilla localizado en `/prisma/seed.ts`. |
 
