@@ -30,7 +30,7 @@ export function AdminResourceTable<T extends { id: string }>({
   columns: AdminColumn<T>[];
   actions: (item: T) => ReactNode;
   actionSize?: 'pair' | 'triple' | 'labeled';
-  searchText: (item: T) => string;
+  searchText?: (item: T) => string;
   emptyTitle: string;
   emptyDescription?: string;
   emptyAction?: ReactNode;
@@ -40,7 +40,7 @@ export function AdminResourceTable<T extends { id: string }>({
   const searchId = useId();
   const records = query.data?.data ?? [];
   const term = normalizeSearch(search);
-  const shown = term ? records.filter((item) => normalizeSearch(searchText(item)).includes(term)) : records;
+  const shown = term && searchText ? records.filter((item) => normalizeSearch(searchText(item)).includes(term)) : records;
 
   if (query.isLoading) return <AdminState kind="loading" title="Cargando registros…" />;
   if (query.isError) return (
@@ -57,7 +57,7 @@ export function AdminResourceTable<T extends { id: string }>({
 
   return (
     <div className="admin-resource">
-      <div className="admin-resource-toolbar">
+      {searchText && <div className="admin-resource-toolbar">
         <div className="admin-search">
           <label className="sr-only" htmlFor={searchId}>Buscar en {name.toLocaleLowerCase('es')}</label>
           <Search size={17} aria-hidden="true" />
@@ -67,7 +67,7 @@ export function AdminResourceTable<T extends { id: string }>({
           {term ? `${shown.length} de ${records.length}` : records.length} {records.length === 1 ? 'registro' : 'registros'}
           {summary && <span>{summary}</span>}
         </p>
-      </div>
+      </div>}
 
       {!shown.length ? (
         <AdminState kind="empty" title="Sin resultados" description="Prueba con otro término de búsqueda."

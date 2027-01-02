@@ -169,6 +169,23 @@
   margin-bottom: .8rem;
 }
 
+.admin-resource-toolbar.admin-inbox-controls {
+  margin-bottom: 0;
+  justify-content: flex-start;
+}
+
+.admin-inbox-pages {
+  display: flex;
+  align-items: center;
+  gap: .45rem;
+  margin-inline-start: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.admin-inbox-pages .admin-resource-count {
+  margin-inline-end: .35rem;
+}
+
 .admin-search {
   display: flex;
   position: relative;

@@ -9,21 +9,19 @@ import { AdminResourceTable } from '@/src/presentation/components/admin/AdminRes
 import { AdminBadge, AdminRecord, formatAdminDate } from '@/src/presentation/components/admin/AdminTableFields';
 import { MessageDetailModal } from '@/src/presentation/components/admin/MessageDetailModal';
 import { ConfirmModal } from '@/src/presentation/components/common/ConfirmModal';
-import { useMessages, useMarkMessageAsRead, useSoftDeleteMessage } from '@/src/presentation/hooks/useMessages';
+import { useMarkMessageAsRead, useSoftDeleteMessage } from '@/src/presentation/hooks/useMessages';
+import { useInbox } from '@/src/presentation/hooks/useInbox';
 import { getApiErrorMessage } from '@/src/presentation/utils/apiErrors';
-import type { Message } from '@/src/domain/entities';
+import type { MessageHeader } from '@/src/application/use-cases/MessageUseCase';
 
-const subject = (message: Message) => message.subject || 'Sin asunto';
+const subject = (message: MessageHeader) => message.subject || 'Sin asunto';
 
 export default function AdminMessagesPage() {
-  const query = useMessages();
+  const { query, controls, filtered } = useInbox(false);
   const markRead = useMarkMessageAsRead();
   const remove = useSoftDeleteMessage();
   const [selected, setSelected] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState<Message | null>(null);
-  const messages = query.data?.data ?? [];
-  const selectedMessage = messages.find((message) => message.id === selected) ?? null;
-  const unread = messages.filter((message) => !message.isRead).length;
+  const [deleting, setDeleting] = useState<MessageHeader | null>(null);
 
   async function changeReadStatus(id: string, isRead: boolean, showSuccess = true) {
     if (markRead.isPending) return;
@@ -33,11 +31,6 @@ export default function AdminMessagesPage() {
     } catch (error) {
       toast.error(getApiErrorMessage(error, 'No se pudo actualizar el mensaje'));
     }
-  }
-
-  function open(message: Message) {
-    setSelected(message.id);
-    if (!message.isRead) void changeReadStatus(message.id, true, false);
   }
 
   async function moveToTrash() {
@@ -56,22 +49,21 @@ export default function AdminMessagesPage() {
       <AdminPageHeader title="Mensajes" description="Revisa los mensajes recibidos desde tu portafolio." actions={
         <AdminActionLink href="/admin/messages/trash" icon={<Trash2 size={17} />}>Papelera</AdminActionLink>
       } />
+      {controls}
       <AdminResourceTable
         query={query}
         name="Mensajes"
         actionSize="triple"
-        searchText={(item) => [item.senderName, item.senderEmail, item.subject, item.content].join(' ')}
-        emptyTitle="Aún no hay mensajes"
-        emptyDescription="Los mensajes del formulario de contacto aparecerán aquí."
-        summary={unread > 0 ? <AdminBadge tone="accent">{unread} sin leer</AdminBadge> : undefined}
+        emptyTitle={filtered ? 'Sin resultados' : 'Aún no hay mensajes'}
+        emptyDescription={filtered ? 'Prueba con otra búsqueda o cambia el filtro.' : 'Los mensajes del formulario de contacto aparecerán aquí.'}
         columns={[
           { label: 'Remitente', cell: (item) => <AdminRecord title={item.senderName} detail={item.senderEmail} /> },
           {
             label: 'Asunto',
             cell: (item) => (
               <AdminRecord title={
-                <button type="button" className="admin-record-link" onClick={() => open(item)}>{subject(item)}</button>
-              } detail={item.content} />
+                <button type="button" className="admin-record-link" onClick={() => setSelected(item.id)}>{subject(item)}</button>
+              } />
             ),
           },
           { label: 'Estado', size: 'status', cell: (item) => <AdminBadge tone={item.isRead ? 'neutral' : 'accent'}>{item.isRead ? 'Leído' : 'No leído'}</AdminBadge> },
@@ -79,7 +71,7 @@ export default function AdminMessagesPage() {
         ]}
         actions={(item) => (
           <>
-            <AdminAction icon={<Eye size={17} />} title="Ver mensaje" onClick={() => open(item)} iconOnly>
+            <AdminAction icon={<Eye size={17} />} title="Ver mensaje" onClick={() => setSelected(item.id)} iconOnly>
               Ver {subject(item)}
             </AdminAction>
             <AdminAction
@@ -99,13 +91,13 @@ export default function AdminMessagesPage() {
           </>
         )}
       />
-      <MessageDetailModal
-        message={selectedMessage}
-        isOpen={selectedMessage !== null}
+      {selected && <MessageDetailModal
+        key={selected}
+        id={selected}
         onClose={() => setSelected(null)}
         onMarkRead={changeReadStatus}
         busy={markRead.isPending}
-      />
+      />}
       <ConfirmModal
         isOpen={deleting !== null}
         title="Mover a la papelera"

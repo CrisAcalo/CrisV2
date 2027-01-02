@@ -70,6 +70,18 @@ test('gateway checks the origin and revokes a server session on bodyless logout'
     const cookieHeader = { Cookie: sessionCookie };
     assert.equal((await call('auth/me', { headers: cookieHeader })).status, 200);
 
+    const overview = await call('messages?limit=4', { headers: cookieHeader });
+    assert.equal(overview.status, 200);
+    assert.match(overview.headers.get('cache-control'), /no-store/);
+    assert.equal((await overview.json()).pagination.limit, 4);
+    const search = await call('messages/search?deleted=true&unread=true&limit=2', {
+        method: 'POST', headers: { ...cookieHeader, ...loginHeaders }, body: JSON.stringify({ search: 'fixture' }),
+    });
+    assert.equal(search.status, 200);
+    assert.equal((await search.json()).pagination.limit, 2);
+    assert.equal((await call('messages?page=0', { headers: cookieHeader })).status, 400);
+    assert.equal((await call('messages', { method: 'POST', headers: { ...browser, ...cookieHeader } })).status, 404);
+
     const missingHeader = await call('auth/logout', {
         method: 'POST', headers: { ...cookieHeader, Origin: fixtureOrigin.origin },
     });

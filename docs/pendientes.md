@@ -17,7 +17,7 @@ El [informe del 1 de enero de 2027](revision-2027-01-01.md) contiene las medicio
 - [x] **06. Validar periodos de experiencia y educación.** Se valida el estado final bajo bloqueo y se aplican restricciones en PostgreSQL. Se probaron los cambios de una sola fecha, los extremos iguales y el fin abierto.
 - [x] **07. Sincronizar las cachés del panel.** Al editar, publicar o mover a la papelera se actualizan las consultas activas y se descartan las listas inactivas afectadas. Ver la [prueba de React Query](../frontend/tests/portfolio-cache.mjs). El recorrido visual completo queda en el punto 21.
 - [x] **08. Evitar envíos de contacto duplicados.** Los reintentos del formulario recuperan el mismo mensaje y solo la primera solicitud puede generar un aviso. Ver [alcance y pruebas](#reintentos-de-contacto).
-- [ ] **09. Reducir los datos de la bandeja.** Consultar totales y cuatro encabezados, paginar, filtrar no leídos y pedir el cuerpo al abrir. Definir retención de mensajes y papelera.
+- [x] **09. Reducir los datos de la bandeja.** El resumen pide cuatro encabezados y los recuentos. La bandeja y la papelera permiten buscar, filtrar sin leer y paginar. Ver [lectura y retención de mensajes](#lectura-y-retención-de-mensajes).
 - [ ] **10. Alinear los límites del editor de proyectos.** Mostrar el tamaño UTF-8 antes de enviar, evitar la repetición de URL y probar ambos lados del límite de 16 KiB en formulario, gateway y API.
 - [ ] **11. Mantener la portada disponible.** Acotar consultas, decidir qué secciones admiten fallos parciales y probar el build inicial y la revalidación sin perder contenido válido.
 - [ ] **12. Comprobar disponibilidad y caché.** Separar proceso activo de base disponible, devolver 503 cuando corresponda y verificar `no-store` en errores y respuestas 429.
@@ -51,6 +51,14 @@ El [informe del 1 de enero de 2027](revision-2027-01-01.md) contiene las medicio
 Tras ensayar en una rama temporal de Neon y crear un respaldo, se aplicaron las dos migraciones de seguimiento de importaciones. El historial de producción quedó al día con 13 migraciones. Se vincularon los 14 proyectos originales. La comparación de proyectos y relaciones antes y después de vincular no mostró cambios. Una segunda vista previa conservó los 14. No se ejecutó el seed ni se importaron datos de LinkedIn.
 
 Se verificó la revisión `9c4eb5955d08` en Render antes de publicar el panel. La API respondió correctamente y devolvió 11 proyectos públicos, todos con tecnologías asociadas.
+
+## Lectura y retención de mensajes
+
+- **Vista general.** Se consultan cuatro encabezados recientes y los totales de la bandeja. En una prueba local con 100 mensajes sintéticos de 500 caracteres, 50 sin leer, el resumen ocupó 1.024 bytes de JSON sin comprimir. La respuesta anterior con todos los mensajes ocupaba 78.369 bytes. Es una medición de la carga útil, no de la latencia de producción.
+- **Bandeja y papelera.** Cada página contiene hasta diez encabezados. La búsqueda se aplica a todos los registros de la carpeta, incluidos los cuerpos, y admite términos sin tilde. El servidor devuelve solo los encabezados coincidentes. La selección de un mensaje se mantiene al marcarlo como leído aunque deje de cumplir el filtro.
+- **Lectura.** El panel obtiene el cuerpo al abrir el mensaje. Si falla la carga, se puede reintentar sin marcarlo como leído. La consulta del detalle se descarta de la caché de React Query al cerrar el diálogo.
+- **Retención manual.** Los mensajes permanecen en la bandeja o en la papelera hasta que el administrador decida moverlos, restaurarlos o eliminarlos. No hay purga por antigüedad. El borrado definitivo exige confirmación en el panel y que el mensaje siga en la papelera al ejecutar la operación. Los respaldos siguen su propio ciclo de conservación.
+- **Verificación.** Las [pruebas de API](../backend/tests/security.api.cjs) cubren permisos, encabezados sin cuerpo, orden estable, búsqueda, paginación, lectura y eliminación tras restaurar. Las [pruebas del gateway](../frontend/tests/security-gateway.cjs) comprueban los parámetros y el acceso administrativo. Ver el [contrato de la bandeja](../backend/README.md#bandeja-y-papelera-de-contacto).
 
 ## Reintentos de contacto
 

@@ -34,6 +34,7 @@ function matchCommand(path: string[], method: string): Command | null {
   }
 
   if (!resources.has(resource)) return null;
+  if (resource === 'messages' && path.length === 2 && id === 'search' && method === 'POST') return 'admin';
   if (path.length === 1) {
     return method === 'GET' || (method === 'POST' && resource !== 'messages') ? 'admin' : null;
   }
@@ -56,7 +57,11 @@ function upstreamUrl(path: string[], request: NextRequest) {
     throw new Error('Invalid API origin');
   }
   url.pathname = url.pathname.replace(/\/+$/, '') + '/' + path.map(encodeURIComponent).join('/');
-  if (request.nextUrl.searchParams.get('deleted') === 'true') url.searchParams.set('deleted', 'true');
+  if (path[0] === 'messages' && (path.length === 1 || path[1] === 'search')) {
+    for (const name of ['deleted', 'unread', 'page', 'limit']) {
+      for (const value of request.nextUrl.searchParams.getAll(name)) url.searchParams.append(name, value);
+    }
+  } else if (request.nextUrl.searchParams.get('deleted') === 'true') url.searchParams.set('deleted', 'true');
   return url;
 }
 

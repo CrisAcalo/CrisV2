@@ -1,7 +1,7 @@
 'use client';
 
 import { ArchiveRestore, Trash2 } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { ConfirmModal } from '../common/ConfirmModal';
 import { getApiErrorMessage } from '../../utils/apiErrors';
@@ -11,14 +11,17 @@ import { AdminResourceTable, type AdminColumn, type AdminResourceQuery } from '.
 import { formatAdminDate } from './AdminTableFields';
 
 export function AdminTrashList<T extends { id: string; deletedAt?: string | null }>({
-  name, href, query, columns, itemLabel, searchText, restore, remove,
+  name, href, query, columns, itemLabel, searchText, restore, remove, controls, filtered, description,
 }: {
   name: string;
   href: string;
   query: AdminResourceQuery<T>;
   columns: AdminColumn<T>[];
   itemLabel: (item: T) => string;
-  searchText: (item: T) => string;
+  searchText?: (item: T) => string;
+  controls?: ReactNode;
+  filtered?: boolean;
+  description?: string;
   restore: (id: string) => Promise<unknown>;
   remove: { mutateAsync: (id: string) => Promise<unknown>; isPending: boolean };
 }) {
@@ -57,16 +60,17 @@ export function AdminTrashList<T extends { id: string; deletedAt?: string | null
 
   return (
     <div className="admin-list-page">
-      <AdminPageHeader title={title} description="Restaura registros o elimínalos definitivamente."
+      <AdminPageHeader title={title} description={description ?? 'Restaura registros o elimínalos definitivamente.'}
         back={{ href, label: `Volver a ${resourceName}` }} />
+      {controls}
       <AdminResourceTable
         query={query}
         name={title}
         columns={[...columns, { label: 'Eliminado el', size: 'date', cell: (item) => formatAdminDate(item.deletedAt) }]}
         actionSize="labeled"
         searchText={searchText}
-        emptyTitle="La papelera está vacía"
-        emptyDescription="Los registros que envíes a la papelera aparecerán aquí."
+        emptyTitle={filtered ? 'Sin resultados' : 'La papelera está vacía'}
+        emptyDescription={filtered ? 'Prueba con otra búsqueda o cambia el filtro.' : 'Los registros que envíes a la papelera aparecerán aquí.'}
         actions={(item) => (
           <>
             <AdminAction icon={<ArchiveRestore size={17} />} tone="success" aria-label={`Restaurar ${itemLabel(item)}`}

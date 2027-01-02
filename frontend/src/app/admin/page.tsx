@@ -17,12 +17,9 @@ const dateFormat = new Intl.DateTimeFormat('es-EC', {
 export default function AdminDashboardPage() {
   const projects = useProjects();
   const experiences = useExperiences();
-  const messages = useMessages();
-  const inbox = messages.data?.data ?? [];
-  const unread = inbox.filter((message) => !message.isRead).length;
-  const recent = [...inbox]
-    .sort((first, second) => new Date(second.createdAt).getTime() - new Date(first.createdAt).getTime())
-    .slice(0, 4);
+  const messages = useMessages({ limit: 4 });
+  const recent = messages.data?.data ?? [];
+  const counts = messages.data?.pagination;
   const metrics = [
     {
       label: 'Proyectos publicados', href: '/admin/projects', icon: FolderOpen, query: projects,
@@ -35,7 +32,7 @@ export default function AdminDashboardPage() {
     },
     {
       label: 'Mensajes sin leer', href: '/admin/messages', icon: Mail, query: messages,
-      count: unread, hint: `${inbox.length} en la bandeja`,
+      count: counts?.unread ?? 0, hint: `${counts?.total ?? 0} en la bandeja`,
     },
   ];
 
