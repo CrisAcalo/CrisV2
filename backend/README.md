@@ -159,6 +159,28 @@ En `POST /api/messages`, genera un UUID aleatorio por envío y usa el mismo `sub
 
 La migración `20270101000400_contact_submissions` permite guardar la clave y el mensaje en una única transacción. Solo la solicitud que crea el registro intenta avisar. Si el proceso se interrumpe después del guardado, el aviso puede quedar sin confirmar y no se reenvía. La clave se conserva en la papelera y se elimina junto con el mensaje en la baja definitiva.
 
+### Imágenes y tamaño de los proyectos
+
+`POST /api/projects` y `PATCH /api/projects/{id}` aceptan hasta 16.384 bytes de JSON UTF-8, incluidos los nombres de los campos, comillas y escapes. El gateway y la API rechazan cuerpos mayores con HTTP 413. El límite corresponde al JSON que contiene las referencias a imágenes.
+
+El editor escribe `media` con la galería ordenada y la portada. Por ejemplo, este cuerpo selecciona la segunda captura como portada y oculta la primera.
+
+```json
+{
+  "media": {
+    "gallery": [
+      { "url": "/projects/demo/uno.webp", "hidden": true },
+      { "url": "/projects/demo/dos.webp" }
+    ],
+    "cover": 1
+  }
+}
+```
+
+El índice comienza en cero y se resuelve contra la galería del mismo envío. Una portada independiente usa un objeto con `url` y opcionalmente `hidden`. Usa `null` para quitar la portada. Cada URL aparece una sola vez y se admiten hasta 30 capturas en la galería y 30 imágenes ocultas en total.
+
+En una edición parcial, omitir los campos de imágenes conserva las imágenes guardadas. Enviar `media` reemplaza el conjunto completo. El formato anterior con `imageUrl`, `galleryUrls` y `hiddenGalleryUrls` sigue disponible y no se puede mezclar con `media`. Las respuestas mantienen el formato anterior y el filtrado de imágenes ocultas en el portafolio público.
+
 ### Bandeja y papelera de contacto
 
 Las consultas privadas requieren una sesión de administrador y responden con `private, no-store`.

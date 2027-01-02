@@ -32,9 +32,33 @@ const projectController = new ProjectController(projectUseCases);
  *         outcome:
  *           type: string
  *           maxLength: 1500
+ *     ProjectImage:
+ *       type: object
+ *       additionalProperties: false
+ *       required: [url]
+ *       properties:
+ *         url: { type: string }
+ *         hidden: { type: boolean, default: false }
  *     ProjectWrite:
  *       type: object
+ *       description: Maximum 16384 UTF-8 bytes for the complete JSON body.
  *       properties:
+ *         media:
+ *           type: object
+ *           description: Replaces all project images. Cannot be combined with imageUrl, galleryUrls or hiddenGalleryUrls.
+ *           required: [gallery, cover]
+ *           additionalProperties: false
+ *           properties:
+ *             gallery:
+ *               type: array
+ *               maxItems: 30
+ *               items:
+ *                 $ref: '#/components/schemas/ProjectImage'
+ *             cover:
+ *               description: Zero-based gallery index, separate image, or null for no cover.
+ *               oneOf:
+ *                 - { type: integer, minimum: 0, maximum: 29, nullable: true }
+ *                 - $ref: '#/components/schemas/ProjectImage'
  *         title:
  *           type: string
  *         description:
@@ -210,6 +234,8 @@ const requireAdmin = requireRole('ADMIN');
  *     responses:
  *       201:
  *         description: Created successfully
+ *       413:
+ *         description: JSON body exceeds 16384 bytes
  *       400:
  *         description: Invalid fields or attempt to feature a draft
  *       401:
@@ -242,6 +268,8 @@ router.post('/', authGuard, requireAdmin, validateRequest(createProjectSchema), 
  *     responses:
  *       200:
  *         description: Updated successfully
+ *       413:
+ *         description: JSON body exceeds 16384 bytes
  *       400:
  *         description: Invalid fields or attempt to feature a draft
  *       404:

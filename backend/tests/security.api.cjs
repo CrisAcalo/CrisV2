@@ -182,6 +182,66 @@ test('malformed or oversized bodies receive safe responses without echoing or lo
     }
 });
 
+test('project writes enforce the 16 KiB UTF-8 boundary and expand compact media without leaking hidden URLs', async () => {
+    const title = 'Gallery ' + marker;
+    const first = '/projects/test/first.webp';
+    const second = '/projects/test/second.webp';
+    const gallery = [{ url: first, hidden: true }, { url: second }];
+    const write = (id, body) => request('/api/projects' + (id ? '/' + id : ''), {
+        method: id ? 'PATCH' : 'POST', headers: { ...bearer, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+    });
+    const payload = bytes => {
+        const data = { title, status: 'PUBLISHED', description: 'Galería 🌎', media: { gallery, cover: 0 } };
+        data.description += 'x'.repeat(bytes - Buffer.byteLength(JSON.stringify(data)));
+        assert.equal(Buffer.byteLength(JSON.stringify(data)), bytes);
+        return data;
+    };
+    try {
+        const created = await write(null, payload(16383));
+        assert.equal(created.status, 201);
+        const { data } = await created.json();
+        assert.deepEqual(data.galleryUrls, [first, second]);
+        assert.deepEqual(data.hiddenGalleryUrls, [first]);
+        assert.equal(data.imageUrl, first);
+        const url = '/api/projects/' + data.id;
+        const publicProject = (await (await request(url)).json()).data;
+        assert.equal(publicProject.imageUrl, second);
+        assert.deepEqual(publicProject.galleryUrls, [second]);
+        assert.ok(!JSON.stringify(publicProject).includes(first));
+        assert.equal((await write(data.id, payload(16384))).status, 200);
+        for (const id of [null, data.id]) {
+            assert.equal((await write(id, payload(16385))).status, 413);
+        }
+        assert.equal(await prisma.project.count({ where: { title } }), 1);
+        assert.equal((await prisma.project.findUniqueOrThrow({ where: { id: data.id } })).description, payload(16384).description);
+        for (const invalid of [
+            { media: { gallery, cover: 2 } },
+            { media: { gallery, cover: { url: second } } },
+            { media: { gallery: [gallery[0], gallery[0]], cover: null } },
+            { media: { gallery, cover: null }, hiddenGalleryUrls: [] },
+            { media: { gallery, cover: null }, imageUrl: null },
+            { media: { gallery: [{ url: '/projects/../secret.webp' }], cover: null } },
+            { media: { gallery: Array.from({ length: 31 }, (_, i) => ({ url: 'https://example.test/' + i })), cover: null } },
+        ]) assert.equal((await write(data.id, invalid)).status, 400);
+        const unchanged = await write(data.id, { description: 'Other edit' });
+        assert.deepEqual((await unchanged.json()).data.hiddenGalleryUrls, [first]);
+        const cover = { url: 'https://example.test/cover.webp', hidden: true };
+        const reordered = await write(data.id, { media: { gallery: [...gallery].reverse(), cover } });
+        const updated = (await reordered.json()).data;
+        assert.equal(updated.imageUrl, cover.url);
+        assert.deepEqual(updated.galleryUrls, [second, first]);
+        assert.deepEqual(updated.hiddenGalleryUrls, [first, cover.url]);
+        const cleared = await write(data.id, { media: { gallery: [], cover: null } });
+        const empty = (await cleared.json()).data;
+        assert.equal(empty.imageUrl, null);
+        assert.deepEqual(empty.galleryUrls, []);
+        assert.deepEqual(empty.hiddenGalleryUrls, []);
+    } finally {
+        await prisma.project.deleteMany({ where: { title } });
+    }
+});
+
 test('private inbox returns stable headers, filters before paging and restricts permanent deletion to trash', async () => {
     const path = '/api/messages';
     const senderName = 'Inbox ' + marker;

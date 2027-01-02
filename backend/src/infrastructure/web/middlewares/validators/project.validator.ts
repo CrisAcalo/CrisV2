@@ -27,6 +27,47 @@ const hiddenGalleryUrls = z
     .array(projectImageUrl)
     .max(MAX_PROJECT_GALLERY_ITEMS, `Máximo ${MAX_PROJECT_GALLERY_ITEMS} imágenes ocultas`);
 
+const mediaImage = z.strictObject({ url: projectImageUrl, hidden: z.boolean().optional() });
+const mediaSchema = z.strictObject({
+    gallery: z.array(mediaImage).max(MAX_PROJECT_GALLERY_ITEMS),
+    cover: z.union([z.number().int().nonnegative(), mediaImage]).nullable(),
+}).refine(({ gallery, cover }) => typeof cover !== 'number' || cover < gallery.length, {
+    path: ['cover'], message: 'La portada debe existir en la galería',
+}).refine(({ gallery, cover }) => {
+    const urls = gallery.map(item => item.url);
+    if (cover !== null && typeof cover !== 'number') urls.push(cover.url);
+    return new Set(urls).size === urls.length;
+}, { message: 'Cada imagen debe aparecer una sola vez' });
+
+const mediaFields = z.object({
+    media: mediaSchema.optional(),
+    imageUrl: projectImageUrl.optional().nullable(),
+    galleryUrls: galleryUrls.optional(),
+    hiddenGalleryUrls: hiddenGalleryUrls.optional(),
+});
+
+// Expand references within this write only, never against an earlier gallery order.
+function expandMedia<T extends z.infer<typeof mediaFields>>({ media, ...fields }: T, ctx: z.RefinementCtx) {
+    if (!media) return fields;
+    if (fields.imageUrl !== undefined || fields.galleryUrls !== undefined || fields.hiddenGalleryUrls !== undefined) {
+        ctx.addIssue({ code: 'custom', path: ['media'], message: 'Usa un solo formato de imágenes' });
+        return z.NEVER;
+    }
+    const { gallery, cover } = media;
+    const hidden = gallery.filter(item => item.hidden).map(item => item.url);
+    if (typeof cover !== 'number' && cover?.hidden) hidden.push(cover.url);
+    if (hidden.length > MAX_PROJECT_GALLERY_ITEMS) {
+        ctx.addIssue({ code: 'custom', path: ['media'], message: 'Máximo 30 imágenes ocultas' });
+        return z.NEVER;
+    }
+    return {
+        ...fields,
+        imageUrl: typeof cover === 'number' ? gallery[cover].url : cover?.url ?? null,
+        galleryUrls: gallery.map(item => item.url),
+        hiddenGalleryUrls: hidden,
+    };
+}
+
 const caseStudyText = z.string().trim().min(1).max(1500).optional();
 const caseStudy = z.object({
     problem: caseStudyText,
@@ -39,9 +80,7 @@ export const createProjectSchema = z.object({
     body: z.object({
         title: z.string().min(1, 'El título es obligatorio'),
         description: z.string().default(''),
-        imageUrl: projectImageUrl.optional().nullable(),
-        galleryUrls: galleryUrls.optional().default([]),
-        hiddenGalleryUrls: hiddenGalleryUrls.optional().default([]),
+        ...mediaFields.shape,
         skillIds: z.array(z.string().uuid()).optional().default([]),
         repoUrl: z.string().url('URL de repositorio no válida').optional().nullable(),
         liveUrl: z.string().url('URL en vivo no válida').optional().nullable(),
@@ -49,16 +88,14 @@ export const createProjectSchema = z.object({
         isPublished: z.boolean().optional(),
         isFeatured: z.boolean().optional(),
         caseStudy,
-    })
+    }).transform(expandMedia)
 });
 
 export const updateProjectSchema = z.object({
     body: z.object({
         title: z.string().min(1, 'El título es obligatorio').optional(),
         description: z.string().optional(),
-        imageUrl: projectImageUrl.optional().nullable(),
-        galleryUrls: galleryUrls.optional(),
-        hiddenGalleryUrls: hiddenGalleryUrls.optional(),
+        ...mediaFields.shape,
         skillIds: z.array(z.string().uuid()).optional(),
         repoUrl: z.string().url('URL de repositorio no válida').optional().nullable(),
         liveUrl: z.string().url('URL en vivo no válida').optional().nullable(),
@@ -66,7 +103,7 @@ export const updateProjectSchema = z.object({
         isPublished: z.boolean().optional(),
         isFeatured: z.boolean().optional(),
         caseStudy,
-    }),
+    }).transform(expandMedia),
     params: z.object({
         id: z.string().uuid('ID de proyecto no válido')
     })
