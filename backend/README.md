@@ -15,7 +15,7 @@ Backend para gestionar el portafolio personal. El dashboard utiliza sesiones rev
 El proyecto sigue principios de separación de responsabilidades:
 - **`domain/`**: Entidades core y contratos de repositorios (Interfaces). Cero acoplamiento a librerías externas.
 - **`application/`**: Casos de uso (Use Cases) y DTOs, dictando la lógica de negocio orquestada.
-- **`infrastructure/`**: Web (Controllers, Express Routes, Middlewares), la capa de base de datos (`PrismaRepositories`) y Servicios de terceros (LinkedIn API - en progreso).
+- **`infrastructure/`**: Web (Controllers, Express Routes, Middlewares), la capa de base de datos (`PrismaRepositories`) y Servicios de terceros (LinkedIn API).
 
 ## Iniciar el Proyecto Localmente 🚀
 
@@ -34,7 +34,7 @@ DATABASE_URL="postgresql://cris:<LOCAL_DB_PASSWORD>@localhost:5432/crisv2?schema
 # Duración absoluta de la sesión del dashboard, en minutos (5 a 720).
 AUTH_SESSION_TTL_MINUTES=30
 
-# (Opcional) Tokens para integración con LinkedIn en el futuro
+# (Opcional) Clave del proveedor para las vistas previas de LinkedIn
 LINKEDIN_API_TOKEN="<TOKEN_OPCIONAL>"
 ```
 
@@ -93,9 +93,22 @@ Para correr `npm run test:security`, apunta `SECURITY_TEST_DATABASE_URL` a una b
 | `npm run dev` | Inicia servidor de desarrollo con _nodemon_ y Hot-Reload. |
 | `npm run build` | Transpila todo TypeScript hacia JavaScript puro alojándolo en la carpeta `/dist/`. |
 | `npm run start` | Arranca el servidor listo para producción ejecutando los archivos dentro de `dist/`. |
-| `npm run projects:populate` | Valida (dry-run) o aplica (`-- --apply`) de forma idempotente los 14 proyectos del portafolio y sus 78 capturas WebP sin afectar otros registros. |
+| `npm run projects:populate` | Valida 14 proyectos y 86 capturas. Con `DATABASE_URL` muestra la vista previa. `-- --apply` crea solo faltantes como borradores. Consulta la [guía de carga](../docs/plan-poblacion-proyectos.md#3-carga-segura-de-proyectos). |
+| `npm run test:linkedin` | Tras compilar, ejecuta los escenarios de importación con el proveedor simulado. Usa una base PostgreSQL local con sufijo `_test` y `CONFIRM_LOCAL_DB_TESTS=yes`. |
+| `npm run test:population` | Prueba la carga en un esquema temporal de una base PostgreSQL local con sufijo `_test`. Requiere `DATABASE_URL` y `CONFIRM_LOCAL_DB_TESTS=yes` en el entorno del proceso. |
 | `npx prisma studio` | Abre una pestaña en tu UI con un manejador visual de tablas estilo DBeaver para ver la base de datos en crudo. |
 | `npx prisma db seed` | Ejecuta el script de semilla localizado en `/prisma/seed.ts`. |
+
+## Importación de LinkedIn
+
+La migración `20270101000100_track_linkedin_imports` crea un registro vacío de vínculos. Primero actualiza la API. El cliente anterior no podrá confirmar importaciones durante la transición. Si Render proporciona `RENDER_GIT_COMMIT`, comprueba los 12 primeros caracteres en la cabecera `X-Revision` de `GET /api/health` antes de publicar el panel.
+
+1. En Configuración, guarda el URN y elige **Revisar**. El panel llama a `POST /api/admin/linkedin/preview/:section` con la sesión de administrador. Las secciones son `experiences`, `educations` y `certificates`. Cada página consume una solicitud, hasta 10 páginas y 200 registros en total. La consulta tiene un límite de 45 segundos. Una respuesta incompleta, un error del proveedor o la falta de cuota para continuar interrumpen la consulta. Si se recibe `x-ratelimit-requests-remaining`, se muestra el saldo comunicado. Las filas inválidas se identifican con avisos.
+2. Revisa las coincidencias propuestas. Solo se sugieren registros importados sin vínculo con coincidencia única de título, organización y mes inicial. Se pueden vincular manualmente otros importados, incluso en la papelera. Vincular conserva el contenido local. **Añadir y publicar** crea un registro público. Las tecnologías nuevas quedan ocultas y se excluyen las archivadas. Cerrar no guarda nada.
+3. Confirma con `POST /api/admin/linkedin/sync/:section`. Un ejemplo de cuerpo es `{"previewId":"<uuid>","selections":[{"index":0,"target":"create"},{"index":2,"target":"<uuid local>"}]}`. Se usa el índice desde cero de la lista devuelta. Se omiten las filas ausentes. La escritura se confirma en una transacción y no vuelve a llamar al proveedor.
+4. La última vista previa de cada sesión reside en memoria durante diez minutos. Se consume al intentar escribir. Si cambian la sesión, la sección, el URN o el proceso que atiende la confirmación, puede ser necesario repetir la revisión. En un despliegue con varias instancias, se requiere afinidad o almacenamiento compartido.
+
+La identidad incluye perfil y sección. Se usa el ID del proveedor cuando existe y en su defecto el título, la organización y el mes inicial. Un cambio en esos campos sin ID estable puede aparentar un registro nuevo. Revisa antes de publicar. Una identidad vinculada sigue registrada tras borrar definitivamente el elemento. El proceso nunca elimina filas ausentes de la respuesta ni actualiza el texto de registros existentes.
 
 ## Despliegue Render / Neon / Netlify
 
@@ -148,11 +161,13 @@ La API aplica varias capas defensivas en aplicación (`L7`):
 ### Migración de Neon producción
 
 1. Confirme en Neon que la cadena de conexión selecciona la rama de **producción** del proyecto `CrisV2`, no `TestChanges`. Mantenga la URL privada y fuera del repositorio. Compruebe con una consulta de solo lectura `SELECT current_database(), current_user;` y revise en Neon el nombre de la rama asociada al endpoint. El nombre de la base de datos por sí solo no identifica la rama.
-2. Revise el historial con `npx prisma migrate status` desde `backend/`, con `DATABASE_URL` apuntando a producción. Esta versión requiere `20260927215953_sync_current_schema`, `20261119000000_add_project_showcase`, `20261119000050_add_revocable_auth_sessions`, `20261119000100_add_contact_email_budget`, `20261228000000_add_project_gallery_urls` y `20261229000000_add_project_hidden_gallery_urls` si siguen pendientes. Si falta `_prisma_migrations`, hay migraciones fallidas o el esquema de producción ya difiere, revise el estado antes de continuar. `migrate deploy` no detecta todos los cambios manuales del esquema.
+2. Revise el historial con `npx prisma migrate status` desde `backend/`, con `DATABASE_URL` apuntando a producción. Esta versión requiere `20260927215953_sync_current_schema`, `20261119000000_add_project_showcase`, `20261119000050_add_revocable_auth_sessions`, `20261119000100_add_contact_email_budget`, `20261228000000_add_project_gallery_urls`, `20261229000000_add_project_hidden_gallery_urls`, `20261229120000_add_project_status`, `20270101000000_track_portfolio_imports` y `20270101000100_track_linkedin_imports` si siguen pendientes. Si falta `_prisma_migrations`, hay migraciones fallidas o el esquema de producción ya difiere, revise el estado antes de continuar. `migrate deploy` no detecta todos los cambios manuales del esquema.
 3. Antes de modificar datos, cree en Neon un snapshot o una rama de respaldo desde producción y compruebe que contiene los registros esperados. `TestChanges` solo sirve como ensayo si fue creada a partir del estado actual de producción. Registre los conteos de `Project`, `Message` y `User`, además de los proyectos con valores en `techStack`.
 4. Pause las ediciones del panel administrativo. Durante la ventana de despliegue, ejecute **una sola vez** `npx prisma migrate deploy` con la URL de producción, desde la versión del repositorio que contiene esta migración. En Render Free no hay comando pre-deploy; ejecute la migración de forma controlada antes de publicar el backend nuevo. No use `prisma db push`, `migrate dev`, `migrate reset` ni el seed en producción.
 5. Despliegue el backend nuevo en Render y verifique `/api/health` y `/api/projects`. Confirme que los proyectos siguen publicados y que sus tecnologías aparecen en `skills`. Después despliegue el frontend en Netlify, con Render disponible durante el build. Revise la portada y el panel administrativo. Si la migración falla, detenga el despliegue: compruebe si hubo cambios parciales y evalúe restaurar el respaldo antes de repetir cualquier comando.
 
 `20261119000000_add_project_showcase` es aditiva. Los proyectos actuales mantienen su publicación y quedan sin destacar hasta que seleccione uno desde **Proyectos** en el panel. Aplique esta migración antes de activar el nuevo backend y regenere Prisma Client con `npx prisma generate` durante el build. Al mover el destacado a la papelera o quitarle la publicación, la selección se libera.
 
-Las migraciones de sesiones, presupuesto de correo, galería multi-imagen (`20261228000000_add_project_gallery_urls`, `Project.galleryUrls`) y visibilidad por captura (`20261229000000_add_project_hidden_gallery_urls`, `Project.hiddenGalleryUrls TEXT[] DEFAULT '{}'`) son aditivas. Aplícalas antes de desplegar el backend nuevo. Coordina Render y Netlify en la misma ventana porque el dashboard anterior guarda JWT en el navegador y el nuevo usa la cookie de Next.js. Para poblar o actualizar los 14 proyectos del portafolio sin tocar usuarios, experiencias ni mensajes, utiliza `npm run projects:populate -- --apply` (véase [Plan de población de proyectos](../docs/plan-poblacion-proyectos.md)).
+Las migraciones de sesiones, presupuesto de correo, galería multi-imagen (`20261228000000_add_project_gallery_urls`, `Project.galleryUrls`) y visibilidad por captura (`20261229000000_add_project_hidden_gallery_urls`, `Project.hiddenGalleryUrls TEXT[] DEFAULT '{}'`) son aditivas. Aplícalas antes de desplegar el backend nuevo. Coordina Render y Netlify en la misma ventana porque el dashboard anterior guarda JWT en el navegador y el nuevo usa la cookie de Next.js.
+
+La migración `20270101000000_track_portfolio_imports` agrega el registro de importaciones sin modificar los proyectos. Después de regenerar Prisma Client, revisa `npm run projects:populate -- --dry-run` antes de aplicar. Si ya están los 14 proyectos de la carga anterior, se espera vincularlos sin crear ninguno. Consulta la [guía de carga](../docs/plan-poblacion-proyectos.md#3-carga-segura-de-proyectos).

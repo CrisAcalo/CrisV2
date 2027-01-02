@@ -1,8 +1,51 @@
 import axios from 'axios';
-import { ILinkedInService, FreshLinkedInExperience, FreshLinkedInEducation, FreshLinkedInCertificate } from './ILinkedInService';
-import { Experience, Education, Certificate } from '../../domain/entities';
+import { z } from 'zod';
+import { ILinkedInService } from './ILinkedInService';
+import type { ImportRecord, Section } from '../../domain/repositories/ILinkedInSyncRepository';
 import { BadRequestError } from '../../domain/errors/AppError';
 import { env } from '../../config/env';
+
+const text = z.string().trim().min(1).max(500);
+const identity = { id: z.union([text, z.number().int().safe()]).nullish() };
+const date = z.object({ start: text, end: text.nullish() });
+const history = { ...identity, date, skills: z.array(text.max(100)).max(100).nullish() };
+const experience = z.object({
+    ...history, title: text, company: z.object({ name: text }), description: z.string().max(12000).nullish(),
+});
+const education = z.object({ ...history, school: text, degree: text.nullish() });
+const certificate = z.object({
+    ...identity, title: text, authority: text, issued_at: text,
+    credential_url: z.url({ protocol: /^https?$/ }).max(2048).nullish(),
+});
+
+function parseDate(value: string): Date {
+    const iso = /^\d{4}$/.test(value) ? value + '-01-01' : /^\d{4}-\d\d$/.test(value) ? value + '-01' : value;
+    if (z.iso.date().safeParse(iso).success) return new Date(iso + 'T00:00:00Z');
+    if (z.iso.datetime({ offset: true }).safeParse(iso).success) return new Date(iso);
+    if (/^(jan(uary)?|feb(ruary)?|mar(ch)?|apr(il)?|may|jun(e)?|jul(y)?|aug(ust)?|sep(t(ember)?)?|oct(ober)?|nov(ember)?|dec(ember)?) \d{4}$/i.test(value)) {
+        const parsed = new Date('1 ' + value + ' 00:00:00 UTC');
+        if (Number.isFinite(parsed.getTime())) return parsed;
+    }
+    throw new Error('Invalid date');
+}
+
+function mapRecord(section: Section, raw: unknown): ImportRecord {
+    if (section === 'certificates') {
+        const row = certificate.parse(raw);
+        return {
+            title: row.title, organization: row.authority, start: parseDate(row.issued_at),
+            url: row.credential_url, externalId: row.id?.toString(), skills: [],
+        };
+    }
+    const row = section === 'experiences' ? experience.parse(raw) : education.parse(raw);
+    const start = parseDate(row.date.start);
+    const end = !row.date.end || /^present$/i.test(row.date.end) ? null : parseDate(row.date.end);
+    if (end && end < start) throw new Error('Invalid range');
+    const common = { start, end, skills: row.skills ?? [], externalId: row.id?.toString() };
+    return 'company' in row
+        ? { ...common, title: row.title, organization: row.company.name, description: row.description }
+        : { ...common, title: row.degree ?? 'Grado no especificado', organization: row.school };
+}
 
 export class LinkedInService implements ILinkedInService {
     private readonly API_HOST = 'fresh-linkedin-scraper-api.p.rapidapi.com';
@@ -20,8 +63,8 @@ export class LinkedInService implements ILinkedInService {
         };
     }
 
-    private async fetchAll<T>(endpoint: string, label: string, urn: string): Promise<T[]> {
-        const records: T[] = [];
+    private async fetchAll(endpoint: string, label: string, urn: string) {
+        const records: unknown[] = [];
         const signal = AbortSignal.timeout(this.SYNC_TIMEOUT_MS);
         for (let page = 1; page <= this.MAX_PAGES; page++) {
             let response;
@@ -47,63 +90,35 @@ export class LinkedInService implements ILinkedInService {
                 console.error(`[LinkedInService] ${label} returned an incomplete response`, { status: response.status, page });
                 throw new BadRequestError(`LinkedIn no entregó todos los datos de ${label}. Inténtalo más tarde.`);
             }
-            records.push(...body.data as T[]);
-            if (body.has_more !== true) return records;
-            if (body.data.length === 0) break;
+            if ((body.has_more !== undefined && typeof body.has_more !== 'boolean') || records.length + body.data.length > 200) {
+                throw new BadRequestError('Respuesta de LinkedIn incompleta o demasiado extensa. No se modificaron los datos.');
+            }
+            records.push(...body.data);
+            const remaining = response.headers?.['x-ratelimit-requests-remaining'];
+            const quota = /^\d{1,12}$/.test(String(remaining)) ? Number(remaining) : undefined;
+            if (body.has_more !== true) return { records, quota };
+            if (quota === 0) throw new BadRequestError('Cuota agotada antes de completar la consulta de LinkedIn.');
+            if (body.data.length === 0) throw new BadRequestError('LinkedIn devolvió una página intermedia vacía.');
         }
         throw new BadRequestError(`LinkedIn tiene más de ${this.MAX_PAGES} páginas de ${label}; se detuvo la sincronización para conservar los datos actuales.`);
     }
 
-    fetchExperiences(urn: string): Promise<FreshLinkedInExperience[]> {
-        return this.fetchAll('experience', 'experiencias', urn);
-    }
-
-    fetchEducations(urn: string): Promise<FreshLinkedInEducation[]> {
-        return this.fetchAll('educations', 'estudios', urn);
-    }
-
-    fetchCertificates(urn: string): Promise<FreshLinkedInCertificate[]> {
-        return this.fetchAll('certifications', 'certificaciones', urn);
-    }
-
-    private parseDateStr(dateStr?: string, defaultEnd: boolean = false): Date | null {
-        if (!dateStr || dateStr.toLowerCase() === 'present') return defaultEnd ? null : new Date();
-        return new Date(dateStr);
-    }
-
-    mapExperiences(rawExp: FreshLinkedInExperience[]): (Experience & { skillNames: string[] })[] {
-        return rawExp.map(exp => ({
-            id: '',
-            role: exp.title,
-            company: exp.company.name,
-            startDate: this.parseDateStr(exp.date?.start) || new Date(),
-            endDate: this.parseDateStr(exp.date?.end, true),
-            description: exp.description || null,
-            isImportedFromLinkedIn: true,
-            skillNames: exp.skills ?? [],
-        }));
-    }
-
-    mapEducations(rawEdu: FreshLinkedInEducation[]): (Education & { skillNames: string[] })[] {
-        return rawEdu.map(edu => ({
-            id: '',
-            institution: edu.school,
-            degree: edu.degree || 'Grado no especificado',
-            startDate: this.parseDateStr(edu.date?.start) || new Date(),
-            endDate: this.parseDateStr(edu.date?.end, true),
-            isImportedFromLinkedIn: true,
-            skillNames: edu.skills ?? [],
-        }));
-    }
-
-    mapCertificates(rawCert: FreshLinkedInCertificate[]): Certificate[] {
-        return rawCert.map(cert => ({
-            id: '',
-            name: cert.title,
-            issuingOrganization: cert.authority,
-            issueDate: this.parseDateStr(cert.issued_at) || new Date(),
-            credentialUrl: cert.credential_url || null,
-            isImportedFromLinkedIn: true,
-        }));
+    async fetch(section: Section, urn: string) {
+        const [endpoint, label] = {
+            experiences: ['experience', 'experiencias'],
+            educations: ['educations', 'estudios'],
+            certificates: ['certifications', 'certificados'],
+        }[section];
+        const { records: rows, quota } = await this.fetchAll(endpoint, label, urn);
+        const records: ImportRecord[] = [];
+        const warnings: string[] = [];
+        rows.forEach((row, index) => {
+            try {
+                records.push(mapRecord(section, row));
+            } catch {
+                warnings.push(`Registro ${index + 1} omitido. Revisa los campos obligatorios, las fechas y los enlaces en LinkedIn.`);
+            }
+        });
+        return { records, warnings, quota };
     }
 }

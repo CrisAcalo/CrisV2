@@ -1,53 +1,54 @@
 import { Router } from 'express';
 import { LinkedInController } from '../controllers/LinkedInController';
-import { authGuard, requireRole } from '../middlewares/authGuard';
+import { validateRequest } from '../middlewares/validateRequest';
+import { linkedInPreviewSchema, syncLinkedInSchema } from '../middlewares/validators/linkedin.validator';
 
 const router = Router();
-const requireAdmin = requireRole('ADMIN');
 
+// Mounted behind authGuard and requireRole('ADMIN') in app.ts.
 /**
  * @swagger
- * /api/admin/linkedin/sync/experiences:
+ * /api/admin/linkedin/preview/{section}:
  *   post:
- *     summary: Sync LinkedIn Experiences
- *     description: Fetches experience from LinkedIn and upserts the database based on the SystemConfiguration URN.
- *     tags: [Admin, LinkedIn]
- *     security:
- *       - bearerAuth: []
+ *     summary: Preview a LinkedIn section without committing records
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - { in: path, name: section, required: true, schema: { type: string, enum: [experiences, educations, certificates] } }
  *     responses:
  *       200:
- *         description: Exp Sync successful
- */
-router.post('/sync/experiences', authGuard, requireAdmin, LinkedInController.syncExperiences);
-
-/**
- * @swagger
- * /api/admin/linkedin/sync/educations:
+ *         description: Session-bound preview, valid for ten minutes
+ * /api/admin/linkedin/sync/{section}:
  *   post:
- *     summary: Sync LinkedIn Educations
- *     description: Fetches education from LinkedIn and upserts the database based on the SystemConfiguration URN.
- *     tags: [Admin, LinkedIn]
- *     security:
- *       - bearerAuth: []
+ *     summary: Confirm selected rows from a LinkedIn preview
+ *     security: [{ bearerAuth: [] }]
+ *     parameters:
+ *       - { in: path, name: section, required: true, schema: { type: string, enum: [experiences, educations, certificates] } }
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [previewId, selections]
+ *             properties:
+ *               previewId: { type: string, format: uuid }
+ *               selections:
+ *                 type: array
+ *                 minItems: 1
+ *                 maxItems: 200
+ *                 items:
+ *                   type: object
+ *                   required: [index, target]
+ *                   properties:
+ *                     index: { type: integer, minimum: 0 }
+ *                     target: { type: string, description: "Existing import UUID or create" }
  *     responses:
  *       200:
- *         description: Edu Sync successful
+ *         description: Counts of created and linked records
+ *       409:
+ *         description: Preview expired or data changed
  */
-router.post('/sync/educations', authGuard, requireAdmin, LinkedInController.syncEducations);
-
-/**
- * @swagger
- * /api/admin/linkedin/sync/certificates:
- *   post:
- *     summary: Sync LinkedIn Certificates
- *     description: Fetches certificates from LinkedIn and upserts the database based on the SystemConfiguration URN.
- *     tags: [Admin, LinkedIn]
- *     security:
- *       - bearerAuth: []
- *     responses:
- *       200:
- *         description: Cert Sync successful
- */
-router.post('/sync/certificates', authGuard, requireAdmin, LinkedInController.syncCertificates);
+router.post('/preview/:section', validateRequest(linkedInPreviewSchema), LinkedInController.preview);
+router.post('/sync/:section', validateRequest(syncLinkedInSchema), LinkedInController.sync);
 
 export default router;

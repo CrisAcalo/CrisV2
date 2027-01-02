@@ -23,6 +23,8 @@ async function main() {
     console.log('🧹 Limpiando base de datos (excepto SystemConfiguration)...');
 
     // Delete in dependency-safe order (children first)
+    await prisma.portfolioProjectImport.deleteMany();
+    await prisma.linkedInImport.deleteMany();
     await prisma.projectSkill.deleteMany();
     await prisma.experienceSkill.deleteMany();
     await prisma.educationSkill.deleteMany();

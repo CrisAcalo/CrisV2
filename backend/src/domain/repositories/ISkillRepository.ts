@@ -1,11 +1,23 @@
 import { Skill } from '../entities';
 
+export type SkillRelations = {
+    projectIds?: string[];
+    experienceIds?: string[];
+    educationIds?: string[];
+};
+
+export type SkillWrite = SkillRelations & {
+    name: string;
+    isFromLinkedIn?: boolean;
+    isPublic?: boolean;
+};
+
 export interface ISkillRepository {
     findAll(includeDeleted?: boolean): Promise<Skill[]>;
     findById(id: string): Promise<Skill | null>;
     findByNormalizedName(normalizedName: string): Promise<Skill | null>;
-    create(data: { name: string; normalizedName: string; isFromLinkedIn?: boolean; isPublic?: boolean }): Promise<Skill>;
-    update(id: string, data: Partial<Pick<Skill, 'name' | 'isFromLinkedIn' | 'isPublic'>>): Promise<Skill | null>;
+    create(data: SkillWrite & { normalizedName: string }): Promise<Skill>;
+    update(id: string, data: Partial<SkillWrite>): Promise<Skill | null>;
     delete(id: string): Promise<boolean>;
     softDelete(id: string): Promise<boolean>;
     restore(id: string): Promise<boolean>;

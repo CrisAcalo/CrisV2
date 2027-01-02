@@ -17,6 +17,8 @@
     "build": "prisma generate && tsc",
     "start": "node dist/index.js",
     "test:integration": "npm run build && node --test tests/api.integration.cjs",
+    "test:linkedin": "node --test tests/linkedin.integration.cjs",
+    "test:population": "node --test tests/population.integration.cjs",
     "test:security": "npm run build && node --test tests/security.api.cjs",
     "admin:rotate-password": "ts-node scripts/rotate-admin-password.ts",
     "projects:populate": "ts-node scripts/populate-portfolio-projects.ts",

@@ -1,94 +1,90 @@
-import { prisma } from './client';
-import { ILinkedInSyncRepository } from '../../../domain/repositories/ILinkedInSyncRepository';
-import { Experience, Education, Certificate } from '../../../domain/entities';
-import { normalizeSkillName } from '../../../domain/utils/normalizeSkillName';
 import { Prisma } from '@prisma/client';
+import { prisma } from './client';
+import { ILinkedInSyncRepository, ImportChange, ImportRecord, Section } from '../../../domain/repositories/ILinkedInSyncRepository';
+import { normalizeSkillName } from '../../../domain/utils/normalizeSkillName';
+import { ConflictError } from '../../../domain/errors/AppError';
 
-/**
- * For a list of skill names, upsert each skill (by normalizedName) and return their IDs.
- * This NEVER deletes existing skills.
- */
-async function upsertSkillIds(db: Prisma.TransactionClient, names: string[], isFromLinkedIn: boolean): Promise<string[]> {
-    const ids: string[] = [];
-    for (const name of names) {
-        const normalizedName = normalizeSkillName(name);
-        if (!normalizedName) continue;
-        const skill = await db.skill.upsert({
-            where: { normalizedName },
-            create: { name, normalizedName, isFromLinkedIn, isPublic: true },
-            update: {},                     // keep existing data as-is
-            select: { id: true },
-        });
-        ids.push(skill.id);
+async function insert(tx: Prisma.TransactionClient, section: Section, row: ImportRecord) {
+    const origin = { isImportedFromLinkedIn: true };
+    if (section === 'certificates') {
+        return tx.certificate.create({ data: {
+            ...origin, name: row.title, issuingOrganization: row.organization,
+            issueDate: row.start, credentialUrl: row.url,
+        } });
     }
-    return ids;
+
+    const names = new Map(row.skills.map(name => [normalizeSkillName(name), name]));
+    names.delete('');
+    if (names.size) {
+        await tx.skill.createMany({
+            data: [...names].map(([normalizedName, name]) => ({
+                name, normalizedName, isFromLinkedIn: true, isPublic: false,
+            })),
+            skipDuplicates: true,
+        });
+    }
+    const skills = names.size ? await tx.skill.findMany({
+        where: { normalizedName: { in: [...names.keys()] }, deletedAt: null },
+        select: { id: true },
+    }) : [];
+    const data = {
+        ...origin, startDate: row.start, endDate: row.end,
+        skills: { create: skills.map(({ id }) => ({ skillId: id })) },
+    };
+    return section === 'experiences'
+        ? tx.experience.create({ data: { ...data, role: row.title, company: row.organization, description: row.description } })
+        : tx.education.create({ data: { ...data, degree: row.title, institution: row.organization } });
 }
 
+const stale = () => new ConflictError('Los datos cambiaron. Genera otra vista previa antes de importar.');
+
 export class PrismaLinkedInSyncRepository implements ILinkedInSyncRepository {
-
-    async upsertExperiences(experiences: (Experience & { skillNames?: string[] })[]): Promise<void> {
-        await prisma.$transaction(async db => {
-            await db.experience.deleteMany({ where: { isImportedFromLinkedIn: true } });
-            for (const exp of experiences) {
-                const skillIds = exp.skillNames?.length
-                    ? await upsertSkillIds(db, exp.skillNames, true)
-                    : [];
-
-                await db.experience.create({
-                    data: {
-                        role: exp.role,
-                        company: exp.company,
-                        startDate: exp.startDate,
-                        endDate: exp.endDate,
-                        description: exp.description,
-                        isImportedFromLinkedIn: true,
-                        skills: skillIds.length
-                            ? { create: skillIds.map(id => ({ skillId: id })) }
-                            : undefined,
-                    },
-                });
-            }
-        }, { timeout: 30000 });
+    async read(section: Section) {
+        const bindings = await prisma.linkedInImport.findMany({
+            where: { section }, select: { recordId: true, sourceKey: true },
+        });
+        const where = { isImportedFromLinkedIn: true };
+        const fields = { id: true, deletedAt: true };
+        if (section === 'experiences') {
+            const rows = await prisma.experience.findMany({ where, select: { ...fields, role: true, company: true, startDate: true } });
+            return { bindings, records: rows.map(r => ({
+                id: r.id, title: r.role, organization: r.company, start: r.startDate, archived: !!r.deletedAt,
+            })) };
+        }
+        if (section === 'educations') {
+            const rows = await prisma.education.findMany({ where, select: { ...fields, degree: true, institution: true, startDate: true } });
+            return { bindings, records: rows.map(r => ({
+                id: r.id, title: r.degree, organization: r.institution, start: r.startDate, archived: !!r.deletedAt,
+            })) };
+        }
+        const rows = await prisma.certificate.findMany({ where, select: { ...fields, name: true, issuingOrganization: true, issueDate: true } });
+        return { bindings, records: rows.map(r => ({
+            id: r.id, title: r.name, organization: r.issuingOrganization, start: r.issueDate, archived: !!r.deletedAt,
+        })) };
     }
 
-    async upsertEducation(educations: (Education & { skillNames?: string[] })[]): Promise<void> {
-        await prisma.$transaction(async db => {
-            await db.education.deleteMany({ where: { isImportedFromLinkedIn: true } });
-            for (const edu of educations) {
-                const skillIds = edu.skillNames?.length
-                    ? await upsertSkillIds(db, edu.skillNames, true)
-                    : [];
-
-                await db.education.create({
-                    data: {
-                        institution: edu.institution,
-                        degree: edu.degree,
-                        startDate: edu.startDate,
-                        endDate: edu.endDate,
-                        isImportedFromLinkedIn: true,
-                        skills: skillIds.length
-                            ? { create: skillIds.map(id => ({ skillId: id })) }
-                            : undefined,
-                    },
-                });
-            }
-        }, { timeout: 30000 });
-    }
-
-    async upsertCertificates(certificates: Certificate[]): Promise<void> {
-        await prisma.$transaction(async db => {
-            await db.certificate.deleteMany({ where: { isImportedFromLinkedIn: true } });
-            if (certificates.length > 0) {
-                await db.certificate.createMany({
-                    data: certificates.map(cert => ({
-                        name: cert.name,
-                        issuingOrganization: cert.issuingOrganization,
-                        issueDate: cert.issueDate,
-                        credentialUrl: cert.credentialUrl,
-                        isImportedFromLinkedIn: true,
-                    }))
-                });
-            }
-        }, { timeout: 30000 });
+    async apply(section: Section, urn: string, changes: ImportChange[]) {
+        try {
+            await prisma.$transaction(async tx => {
+                const config = await tx.systemConfiguration.findUnique({ where: { id: 'default' } });
+                if (config?.linkedInUrn !== urn) throw stale();
+                const ids = changes.map(c => c.target).filter(id => id !== 'create');
+                if (ids.length) {
+                    const where = { id: { in: ids }, isImportedFromLinkedIn: true };
+                    const count = section === 'experiences' ? await tx.experience.count({ where })
+                        : section === 'educations' ? await tx.education.count({ where }) : await tx.certificate.count({ where });
+                    if (count !== ids.length) throw stale();
+                }
+                const links = [];
+                for (const change of changes) {
+                    const recordId = change.target === 'create' ? (await insert(tx, section, change.record)).id : change.target;
+                    links.push({ section, sourceKey: change.sourceKey, recordId });
+                }
+                await tx.linkedInImport.createMany({ data: links });
+            }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, timeout: 30_000 });
+        } catch (error) {
+            if (error instanceof Prisma.PrismaClientKnownRequestError && ['P2002', 'P2034'].includes(error.code)) throw stale();
+            throw error;
+        }
     }
 }

@@ -120,11 +120,19 @@ model Project {
   isFeatured        Boolean  @default(false)
   caseStudy         Json?
 
-  skills ProjectSkill[]
+  skills          ProjectSkill[]
+  portfolioImport PortfolioProjectImport?
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
+}
+
+// Remember even permanently removed imports so a later load cannot recreate them.
+model PortfolioProjectImport {
+  slug      String   @id
+  projectId String?  @unique
+  project   Project? @relation(fields: [projectId], references: [id], onDelete: SetNull)
 }
 
 // ─── Experience ───────────────────────────────────────────────────────────────
@@ -199,6 +207,15 @@ model ContactEmailBudget {
 }
 
 // ─── SystemConfiguration ──────────────────────────────────────────────────────
+
+// Keep the association after a local deletion so a repeated import cannot recreate it.
+model LinkedInImport {
+  sourceKey String @id
+  section   String
+  recordId  String
+
+  @@unique([section, recordId])
+}
 
 model SystemConfiguration {
   id          String   @id @default("default")

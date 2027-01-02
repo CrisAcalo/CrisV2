@@ -38,8 +38,10 @@ if (security.swaggerEnabled) {
     app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec));
 }
 
-// Ruta de prueba
-app.get('/api/health', (req, res) => {
+app.get('/api/health', (_req, res) => {
+    const revision = process.env.RENDER_GIT_COMMIT;
+    if (revision && /^[a-f0-9]{40}$/i.test(revision)) res.set('X-Revision', revision.slice(0, 12));
+    res.set('Cache-Control', 'no-store');
     res.json({ status: 'OK', message: 'Backend Portfolio funcionando correctamente 🚀' });
 });
 

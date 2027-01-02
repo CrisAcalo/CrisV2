@@ -1,7 +1,7 @@
 import 'dotenv/config';
 import fs from 'node:fs';
 import path from 'node:path';
-import { PrismaClient } from '@prisma/client';
+import { Prisma, PrismaClient, ProjectStatus } from '@prisma/client';
 import { normalizeSkillName } from '../src/domain/utils/normalizeSkillName';
 import { createProjectSchema } from '../src/infrastructure/web/middlewares/validators/project.validator';
 
@@ -464,175 +464,195 @@ const PORTFOLIO_PROJECTS: PortfolioProjectSeed[] = [
     },
 ];
 
-async function main() {
-    const args = new Set(process.argv.slice(2));
-    const apply = args.has('--apply');
-    const removeDemo = args.has('--remove-demo');
+type Options = { apply: boolean; publishNew: boolean; removeDemo: boolean };
 
-    const frontendPublicDir = path.resolve(__dirname, '../../frontend/public');
+export function validateCatalog() {
+    const publicDir = path.resolve(__dirname, '../../frontend/public');
+    const slugs = new Set<string>();
+    let images = 0;
+    for (const seed of PORTFOLIO_PROJECTS) {
+        if (!/^[a-z0-9-]+$/.test(seed.slug) || slugs.has(seed.slug)) {
+            throw new Error(`Identificador de carga inválido o duplicado: ${seed.slug}`);
+        }
+        slugs.add(seed.slug);
+        createProjectSchema.parse({ body: seed });
+        for (const url of [seed.imageUrl, ...seed.galleryUrls]) {
+            if (!url.startsWith(`/projects/${seed.slug}/`) || !fs.existsSync(path.join(publicDir, url))) {
+                throw new Error(`Captura ausente o fuera de su carpeta: ${url}`);
+            }
+        }
+        images += seed.galleryUrls.length;
+    }
+    return { projects: slugs.size, images };
+}
 
-    // 1. Validate every project payload & verify every referenced local WebP file exists on disk
-    let totalGalleryImages = 0;
-    for (const proj of PORTFOLIO_PROJECTS) {
-        const parsed = createProjectSchema.safeParse({
-            body: {
-                title: proj.title,
-                description: proj.description,
-                imageUrl: proj.imageUrl,
-                galleryUrls: proj.galleryUrls,
-                repoUrl: proj.repoUrl,
-                liveUrl: proj.liveUrl,
-                isPublished: proj.isPublished,
-                isFeatured: proj.isFeatured,
-                caseStudy: proj.caseStudy,
+async function planPopulation(tx: Prisma.TransactionClient, options: Options) {
+    const imports = await tx.portfolioProjectImport.findMany();
+    const bySlug = new Map(imports.map(row => [row.slug, row.projectId]));
+    const claimed = new Set(imports.map(row => row.projectId));
+    const projects = await tx.project.findMany({
+        orderBy: { id: 'asc' },
+        select: {
+            id: true, title: true, createdAt: true, deletedAt: true, repoUrl: true,
+            imageUrl: true, galleryUrls: true, hiddenGalleryUrls: true, status: true, isFeatured: true,
+        },
+    });
+    let hasPrimary = projects.some(row => row.isFeatured || row.status === 'PRIMARY');
+    const create: { seed: PortfolioProjectSeed; status: ProjectStatus }[] = [];
+    const link: { slug: string; projectId: string }[] = [];
+    const keep: string[] = [];
+    const removed: string[] = [];
+
+    for (const seed of PORTFOLIO_PROJECTS) {
+        const known = bySlug.get(seed.slug);
+        if (known !== undefined) {
+            (known === null ? removed : keep).push(seed.slug);
+            continue;
+        }
+
+        // Previous imports used the catalog timestamp and local image directory.
+        // Never guess between candidates, including records in the trash.
+        const prefix = `/projects/${seed.slug}/`;
+        const matches = projects.filter(row =>
+            row.title === seed.title || row.createdAt.getTime() === Date.parse(seed.createdAt) ||
+            (seed.repoUrl && row.repoUrl === seed.repoUrl) || row.imageUrl?.startsWith(prefix) ||
+            [...row.galleryUrls, ...row.hiddenGalleryUrls].some(url => url.startsWith(prefix))
+        );
+        if (matches.length > 1 || (matches.length === 1 && claimed.has(matches[0].id))) {
+            throw new Error(`Coincidencia ambigua para ${seed.slug}. Revisa los proyectos ${matches.map(p => p.id).join(', ')}.`);
+        }
+        if (matches.length) {
+            claimed.add(matches[0].id);
+            link.push({ slug: seed.slug, projectId: matches[0].id });
+            continue;
+        }
+        let status: ProjectStatus = 'DRAFT';
+        if (options.publishNew && seed.isPublished) {
+            status = seed.isFeatured && !hasPrimary ? 'PRIMARY' : 'FEATURED';
+            if (status === 'PRIMARY') hasPrimary = true;
+        }
+        create.push({ seed, status });
+    }
+
+    const demos = options.removeDemo ? projects.filter(row =>
+        !claimed.has(row.id) && !row.deletedAt && row.title.startsWith('Demo ·')
+    ).map(row => row.id) : [];
+
+    // Only missing projects need skills. Never restore or publish an existing skill.
+    const required = new Map<string, string>();
+    for (const { seed } of create) {
+        for (const name of seed.skills) required.set(normalizeSkillName(name), name);
+    }
+    const existing = await tx.skill.findMany({
+        where: { normalizedName: { in: [...required.keys()] } },
+        orderBy: { normalizedName: 'asc' },
+        select: { id: true, normalizedName: true, deletedAt: true, isPublic: true },
+    });
+    const skillIds = new Map<string, string>();
+    const archived: string[] = [];
+    const hidden: string[] = [];
+    for (const skill of existing) {
+        required.delete(skill.normalizedName);
+        if (skill.deletedAt) {
+            archived.push(skill.normalizedName);
+            continue;
+        }
+        if (!skill.isPublic) hidden.push(skill.normalizedName);
+        skillIds.set(skill.normalizedName, skill.id);
+    }
+    const skills = [...required].map(([normalizedName, name]) => ({
+        name, normalizedName, isPublic: options.publishNew,
+    }));
+    return { create, link, keep, removed, demos, skills, skillIds, archived, hidden };
+}
+
+type Plan = Awaited<ReturnType<typeof planPopulation>>;
+
+async function applyPlan(tx: Prisma.TransactionClient, plan: Plan) {
+    if (plan.skills.length) {
+        const added = await tx.skill.createManyAndReturn({
+            data: plan.skills, select: { id: true, normalizedName: true },
+        });
+        for (const row of added) plan.skillIds.set(row.normalizedName, row.id);
+    }
+    if (plan.link.length) await tx.portfolioProjectImport.createMany({ data: plan.link });
+    if (plan.demos.length) {
+        await tx.project.updateMany({
+            where: { id: { in: plan.demos } },
+            data: { deletedAt: new Date(), status: 'DRAFT', isFeatured: false, isPublished: false },
+        });
+    }
+    for (const { seed, status } of plan.create) {
+        const ids = new Set(seed.skills.map(name => plan.skillIds.get(normalizeSkillName(name))));
+        await tx.project.create({
+            data: {
+                title: seed.title, description: seed.description, imageUrl: seed.imageUrl,
+                galleryUrls: seed.galleryUrls, repoUrl: seed.repoUrl, liveUrl: seed.liveUrl,
+                status, isPublished: status !== 'DRAFT', isFeatured: status === 'PRIMARY',
+                caseStudy: seed.caseStudy, createdAt: new Date(seed.createdAt),
+                portfolioImport: { create: { slug: seed.slug } },
+                skills: { create: [...ids].filter(id => id !== undefined).map(skillId => ({ skillId })) },
             },
         });
-        if (!parsed.success) {
-            console.error(`Validation failed for "${proj.title}":`, parsed.error.issues);
-            process.exit(1);
-        }
+    }
+}
 
-        for (const rel of [proj.imageUrl, ...proj.galleryUrls]) {
-            if (rel.startsWith('/projects/')) {
-                const abs = path.join(frontendPublicDir, rel.replace(/^\//, ''));
-                if (!fs.existsSync(abs)) {
-                    console.error(`Missing asset on disk for "${proj.slug}": ${abs}`);
-                    process.exit(1);
-                }
-            }
+export async function populatePortfolio(prisma: PrismaClient, options: Options) {
+    return prisma.$transaction(async tx => {
+        const plan = await planPopulation(tx, options);
+        if (options.apply) await applyPlan(tx, plan);
+        return {
+            create: plan.create.map(({ seed, status }) => ({ slug: seed.slug, status })),
+            link: plan.link, keep: plan.keep, removed: plan.removed, archiveDemos: plan.demos,
+            createSkills: plan.skills, skipArchivedSkills: plan.archived, keepHiddenSkills: plan.hidden,
+        };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable, maxWait: 10_000, timeout: 30_000 });
+}
+
+async function main() {
+    const args = new Set(process.argv.slice(2));
+    for (const arg of args) {
+        if (!['--apply', '--publish-new', '--remove-demo', '--validate-only', '--dry-run'].includes(arg)) {
+            throw new Error(`Opción desconocida: ${arg}`);
         }
-        totalGalleryImages += proj.galleryUrls.length;
+    }
+    const apply = args.has('--apply');
+    const removeDemo = args.has('--remove-demo');
+    const publishNew = args.has('--publish-new');
+    if ((apply && args.has('--dry-run')) || (args.has('--validate-only') && args.size > 1)) {
+        throw new Error('Opciones incompatibles. Usa --validate-only, --dry-run o --apply por separado.');
+    }
+    const catalog = validateCatalog();
+    console.log(`Validados ${catalog.projects} proyectos y ${catalog.images} capturas.`);
+    if (args.has('--validate-only')) return;
+    if (!process.env.DATABASE_URL) {
+        if (!args.size) return console.log('Sin DATABASE_URL. Solo se validó el catálogo local.');
+        throw new Error('Configura DATABASE_URL para calcular los cambios.');
+    }
+    const database = new URL(process.env.DATABASE_URL);
+    if (removeDemo && (process.env.NODE_ENV === 'production' ||
+        !['localhost', '127.0.0.1', '[::1]'].includes(database.hostname))) {
+        throw new Error('--remove-demo solo está disponible en desarrollo local.');
     }
 
-    const dbHost = (() => {
-        try {
-            return new URL(process.env.DATABASE_URL ?? '').host;
-        } catch {
-            return 'unknown';
-        }
-    })();
-
-    console.log(`Validated ${PORTFOLIO_PROJECTS.length} projects and ${totalGalleryImages} gallery assets on disk.`);
-    console.log(`Target database host: ${dbHost} | Mode: ${apply ? 'APPLY' : 'DRY-RUN'}${removeDemo ? ' (+remove-demo)' : ''}`);
-
-    if (!apply) {
-        console.log('Dry-run complete. Re-run with --apply to upsert records into DATABASE_URL.');
-        return;
-    }
-
+    console.log(`Destino: ${database.host} | ${apply ? 'APPLY' : 'DRY-RUN'}`);
     const prisma = new PrismaClient();
     try {
-        // 2. Ensure all referenced technical skills exist and are public (without exposing LinkedIn hidden buzzwords)
-        const requiredSkills = [...new Set(PORTFOLIO_PROJECTS.flatMap((p) => p.skills))];
-        const skillIdByNormalized = new Map<string, string>();
-
-        for (const skillName of requiredSkills) {
-            const normalizedName = normalizeSkillName(skillName);
-            const existing = await prisma.skill.findUnique({ where: { normalizedName } });
-            if (existing) {
-                if (existing.deletedAt || (!existing.isPublic && !existing.isFromLinkedIn)) {
-                    await prisma.skill.update({
-                        where: { id: existing.id },
-                        data: { deletedAt: null, isPublic: true },
-                    });
-                }
-                skillIdByNormalized.set(normalizedName, existing.id);
-            } else {
-                const created = await prisma.skill.create({
-                    data: {
-                        name: skillName,
-                        normalizedName,
-                        isFromLinkedIn: false,
-                        isPublic: true,
-                    },
-                });
-                skillIdByNormalized.set(normalizedName, created.id);
-            }
-        }
-
-        // 3. Optionally remove local "Demo · ..." placeholders
-        if (removeDemo) {
-            const removed = await prisma.project.deleteMany({
-                where: { title: { startsWith: 'Demo ·' } },
-            });
-            console.log(`Removed ${removed.count} local Demo placeholder project(s).`);
-        }
-
-        // 4. Upsert all 14 projects idempotently by title inside a transaction
-        let createdCount = 0;
-        let updatedCount = 0;
-
-        await prisma.$transaction(async (tx) => {
-            for (const proj of PORTFOLIO_PROJECTS) {
-                const skillIds = [...new Set(
-                    proj.skills
-                        .map((name) => skillIdByNormalized.get(normalizeSkillName(name)))
-                        .filter((id): id is string => Boolean(id)),
-                )];
-
-                const existing = await tx.project.findFirst({ where: { title: proj.title } });
-                if (existing) {
-                    const existingSet = new Set(existing.galleryUrls);
-                    const seedSet = new Set(proj.galleryUrls);
-                    const preserved = existing.galleryUrls.filter((url) => seedSet.has(url) || url.startsWith('http'));
-                    const added = proj.galleryUrls.filter((url) => !existingSet.has(url));
-                    const mergedGalleryUrls = preserved.length > 0 ? [...preserved, ...added] : proj.galleryUrls;
-                    const mergedImageUrl =
-                        existing.imageUrl && (seedSet.has(existing.imageUrl) || existing.imageUrl.startsWith('http'))
-                            ? existing.imageUrl
-                            : proj.imageUrl;
-
-                    await tx.project.update({
-                        where: { id: existing.id },
-                        data: {
-                            description: proj.description,
-                            imageUrl: mergedImageUrl,
-                            galleryUrls: mergedGalleryUrls,
-                            repoUrl: proj.repoUrl,
-                            liveUrl: proj.liveUrl,
-                            caseStudy: proj.caseStudy,
-                            deletedAt: null,
-                            createdAt: new Date(proj.createdAt),
-                            skills: {
-                                deleteMany: {},
-                                create: skillIds.map((skillId) => ({ skillId })),
-                            },
-                        },
-                    });
-                    updatedCount++;
-                } else {
-                    const initialStatus = proj.isFeatured ? 'PRIMARY' : (proj.isPublished ? 'FEATURED' : 'DRAFT');
-                    await tx.project.create({
-                        data: {
-                            title: proj.title,
-                            description: proj.description,
-                            imageUrl: proj.imageUrl,
-                            galleryUrls: proj.galleryUrls,
-                            repoUrl: proj.repoUrl,
-                            liveUrl: proj.liveUrl,
-                            status: initialStatus,
-                            isPublished: initialStatus !== 'DRAFT',
-                            isFeatured: initialStatus === 'PRIMARY',
-                            caseStudy: proj.caseStudy,
-                            createdAt: new Date(proj.createdAt),
-                            skills: {
-                                create: skillIds.map((skillId) => ({ skillId })),
-                            },
-                        },
-                    });
-                    createdCount++;
-                }
-            }
-        }, { maxWait: 10000, timeout: 30000 });
-
-        const totalActive = await prisma.project.count({ where: { deletedAt: null, isPublished: true } });
-        console.log(`POPULATE_OK | created=${createdCount} updated=${updatedCount} totalPublished=${totalActive}`);
+        const summary = await populatePortfolio(prisma, { apply, publishNew, removeDemo });
+        console.log(JSON.stringify(summary, null, 2));
+        console.log(`${apply ? 'POPULATE_OK' : 'DRY_RUN'} | crear=${summary.create.length} vincular=${summary.link.length} conservar=${summary.keep.length} eliminados=${summary.removed.length} archivarDemos=${summary.archiveDemos.length}`);
     } finally {
         await prisma.$disconnect();
     }
 }
 
-main().catch((err) => {
-    console.error('POPULATE_ERROR:', err);
-    process.exit(1);
-});
+if (require.main === module) {
+    main().catch(error => {
+        console.error('POPULATE_ERROR:', error instanceof Prisma.PrismaClientKnownRequestError
+            ? `Error de base de datos ${error.code}. Revisa las migraciones y vuelve a calcular el plan.`
+            : error instanceof Prisma.PrismaClientInitializationError
+                ? 'No se pudo conectar a la base de datos.'
+                : error.message);
+        process.exitCode = 1;
+    });
+}

@@ -344,24 +344,13 @@ test('contact burst rate limit blocks rapid floods with 429', async () => {
 });
 
 test('a complete LinkedIn response with no records preserves imported records', async () => {
-    const service = {
-        fetchExperiences: async () => [], mapExperiences: () => [],
-        fetchEducations: async () => [], mapEducations: () => [],
-        fetchCertificates: async () => [], mapCertificates: () => [],
-    };
-    const repository = {
-        upsertExperiences: () => assert.fail('Should not replace experiences'),
-        upsertEducation: () => assert.fail('Should not replace education'),
-        upsertCertificates: () => assert.fail('Should not replace certificates'),
-    };
-    const sync = new SyncLinkedInDataUseCase(service, repository, {
-        getConfig: async () => ({ linkedInUrn: 'fixture-urn' }),
-    });
-    const results = await Promise.all([
-        sync.executeExperiences(), sync.executeEducations(), sync.executeCertificates(),
-    ]);
-    for (const result of results) {
-        assert.equal(result.count, 0);
-        assert.match(result.message, /conservaron los registros actuales/);
+    const sync = new SyncLinkedInDataUseCase(
+        { fetch: async () => ({ records: [], warnings: [] }) },
+        { read: async () => ({ records: [], bindings: [] }), apply: () => assert.fail('Unexpected write') },
+        { getConfig: async () => ({ linkedInUrn: 'fixture-urn' }) },
+    );
+    for (const section of ['experiences', 'educations', 'certificates']) {
+        const result = await sync.preview('session', section);
+        assert.deepEqual(result.items, []);
     }
 });

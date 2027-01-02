@@ -4,7 +4,7 @@ import { SkillUseCases } from '../../../application/use-cases/SkillUseCases';
 import { PrismaSkillRepository } from '../../database/prisma/PrismaSkillRepository';
 import { validateRequest } from '../middlewares/validateRequest';
 import {
-    createSkillSchema, updateSkillSchema,
+    createSkillSchema, updateSkillSchema, updateSkillRelationsSchema,
     getSkillByIdSchema, deleteSkillSchema,
 } from '../middlewares/validators/skill.validator';
 import { authGuard, optionalAuth, requireAdminForDeleted, requireRole } from '../middlewares/authGuard';
@@ -51,11 +51,23 @@ const requireAdmin = requireRole('ADMIN');
  *           type: string
  *           format: date-time
  *           nullable: true
+ *     RelationIds:
+ *       type: array
+ *       description: Replaces one group. Omit to preserve it or send [] to clear it.
+ *       items:
+ *         type: string
+ *         format: uuid
  *     CreateSkillBody:
  *       type: object
  *       required:
  *         - name
  *       properties:
+ *         projectIds:
+ *           $ref: '#/components/schemas/RelationIds'
+ *         experienceIds:
+ *           $ref: '#/components/schemas/RelationIds'
+ *         educationIds:
+ *           $ref: '#/components/schemas/RelationIds'
  *         name:
  *           type: string
  *           example: "React Native"
@@ -68,6 +80,12 @@ const requireAdmin = requireRole('ADMIN');
  *     UpdateSkillBody:
  *       type: object
  *       properties:
+ *         projectIds:
+ *           $ref: '#/components/schemas/RelationIds'
+ *         experienceIds:
+ *           $ref: '#/components/schemas/RelationIds'
+ *         educationIds:
+ *           $ref: '#/components/schemas/RelationIds'
  *         name:
  *           type: string
  *           example: "React Native"
@@ -173,7 +191,7 @@ router.get('/:id', optionalAuth, validateRequest(getSkillByIdSchema), skillContr
  *       400:
  *         description: Validation error
  *       409:
- *         description: A skill with an equivalent normalized name already exists
+ *         description: Duplicate skill name or unavailable relation
  *       401:
  *         description: Unauthorized
  *       403:
@@ -225,7 +243,7 @@ router.post('/',
  *       404:
  *         description: Skill not found
  *       409:
- *         description: A skill with an equivalent normalized name already exists
+ *         description: Duplicate skill name or unavailable relation
  *       401:
  *         description: Unauthorized
  *       403:
@@ -355,23 +373,20 @@ router.patch('/:id/restore',
  *         application/json:
  *           schema:
  *             type: object
+ *             minProperties: 1
+ *             additionalProperties: false
  *             properties:
  *               projectIds:
- *                 type: array
- *                 items:
- *                   type: string
- *                   format: uuid
+ *                 $ref: '#/components/schemas/RelationIds'
  *               experienceIds:
- *                 type: array
- *                 items:
- *                   type: string
- *                   format: uuid
+ *                 $ref: '#/components/schemas/RelationIds'
  *               educationIds:
- *                 type: array
- *                 items:
- *                   type: string
- *                   format: uuid
+ *                 $ref: '#/components/schemas/RelationIds'
  *     responses:
+ *       400:
+ *         description: Invalid skill ID or relation groups
+ *       409:
+ *         description: Unavailable relation. All changes were rolled back.
  *       200:
  *         description: Relations updated — returns updated skill with all relations
  *       404:
@@ -383,7 +398,8 @@ router.patch('/:id/restore',
  */
 router.patch('/:id/relations',
     authGuard, requireAdmin,
-    skillController.updateRelations,
+    validateRequest(updateSkillRelationsSchema),
+    skillController.updateSkill,
 );
 
 export default router;

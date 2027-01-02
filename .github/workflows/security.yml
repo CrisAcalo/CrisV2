@@ -8,6 +8,20 @@ permissions:
   contents: read
 
 jobs:
+  audit:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        directory: [backend, frontend]
+    steps:
+      - uses: actions/checkout@08eba0b27e820071cde6df949e0beb9ba4906955 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22'
+      - run: npm audit --package-lock-only --audit-level=high
+        working-directory: ${{ matrix.directory }}
+
   verify:
     runs-on: ubuntu-latest
     env:
@@ -36,28 +50,30 @@ jobs:
           cache-dependency-path: |
             backend/package-lock.json
             frontend/package-lock.json
-      - name: Install and audit backend
+      - name: Install and check backend
         working-directory: backend
         run: |
           npm ci
-          npm audit --audit-level=high
           npx prisma generate
           npx prisma migrate deploy
       - name: Backend integration tests
         working-directory: backend
         env:
           CONFIRM_LOCAL_DB_TESTS: 'yes'
-        run: npm run test:integration
+        run: |
+          npm run test:integration
+          npm run test:population
+          npm run test:linkedin
       - name: Backend API security tests
         working-directory: backend
         env:
           SECURITY_TEST_DATABASE_URL: ${{ env.DATABASE_URL }}
         run: node --test tests/security.api.cjs
-      - name: Install and audit frontend
+      - name: Install and check frontend
         working-directory: frontend
         run: |
           npm ci
-          npm audit --audit-level=high
+          npm run lint
           npx tsc --noEmit
       - name: Build and verify the frontend gateway against the isolated API
         env:

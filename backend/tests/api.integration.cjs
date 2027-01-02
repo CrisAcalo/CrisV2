@@ -18,7 +18,6 @@ const password = 'local-integration-password-123';
 process.env.ADMIN_MFA_REQUIRED = 'false';
 process.env.ADMIN_MFA_SECRETS = JSON.stringify({ [mfaEmail]: 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ' });
 const app = require('../dist/app').default;
-const { PrismaLinkedInSyncRepository } = require('../dist/infrastructure/database/prisma/PrismaLinkedInSyncRepository');
 const { LinkedInService } = require('../dist/infrastructure/services/LinkedInService');
 const { env } = require('../dist/config/env');
 const { loginRateLimit } = require('../dist/infrastructure/web/middlewares/rateLimits');
@@ -119,6 +118,115 @@ test('public skills hide private skills and draft relations', async () => {
     const publicSkill = list.body.data.find(skill => skill.name === `Public ${fixture}`);
     assert.equal(publicSkill.projects.length, 1);
     assert.equal(publicSkill.projects[0].id, publishedId);
+});
+
+function writeSkill(path, data, method = 'PATCH') {
+    return request('/api/skills' + path, {
+        method,
+        headers: { ...authenticate().headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+    });
+}
+
+test('a failed relation replacement rolls back all three groups and skill fields', async (t) => {
+    const startDate = new Date('2026-01-01');
+    const experience = await prisma.experience.create({ data: { role: fixture, company: 'Test', startDate } });
+    t.after(() => prisma.experience.delete({ where: { id: experience.id } }));
+    const education = await prisma.education.create({ data: { degree: fixture, institution: 'Test', startDate } });
+    t.after(() => prisma.education.delete({ where: { id: education.id } }));
+    const skill = await prisma.skill.create({
+        data: {
+            name: `Atomic ${fixture}`, normalizedName: `atomic${fixture}`,
+            projects: { create: { projectId: publishedId } },
+            experiences: { create: { experienceId: experience.id } },
+            educations: { create: { educationId: education.id } },
+        },
+    });
+    const path = '/' + skill.id;
+    const read = async () => (await request('/api/skills' + path, authenticate())).body.data;
+    const before = await read();
+    const invalid = { projectIds: [draftId], experienceIds: [], educationIds: [randomUUID()] };
+    for (const [url, body] of [
+        [path + '/relations', invalid],
+        [path, { ...invalid, name: `Changed ${fixture}`, isPublic: false }],
+    ]) {
+        const result = await writeSkill(url, body);
+        assert.deepEqual(await read(), before);
+        assert.equal(result.status, 409);
+        assert.equal(result.body.code, 'SKILL_RELATION_CONFLICT');
+    }
+    const replaced = await writeSkill(path + '/relations', { projectIds: [draftId], experienceIds: [], educationIds: [] });
+    assert.equal(replaced.status, 200);
+    assert.deepEqual(replaced.body.data.projects.map(p => p.id), [draftId]);
+    assert.deepEqual(replaced.body.data.experiences, []);
+    assert.deepEqual(replaced.body.data.educations, []);
+    const restored = await writeSkill(path, { experienceIds: [experience.id], educationIds: [education.id] });
+    assert.equal(restored.status, 200);
+    assert.deepEqual(restored.body.data.experiences, before.experiences);
+    assert.deepEqual(restored.body.data.educations, before.educations);
+    assert.deepEqual(restored.body.data.projects, replaced.body.data.projects);
+});
+
+test('archived targets keep existing links but cannot receive new links', async () => {
+    const project = await prisma.project.create({
+        data: { title: `Archived ${fixture}`, description: 'Test', deletedAt: new Date() },
+    });
+    const skill = await prisma.skill.create({
+        data: {
+            name: `Archived ${fixture}`, normalizedName: `archived${fixture}`,
+            projects: { create: { projectId: project.id } },
+        },
+    });
+    const path = '/' + skill.id + '/relations';
+    const kept = await writeSkill(path, { projectIds: [publishedId, project.id] });
+    assert.equal(kept.status, 200);
+    assert.deepEqual(kept.body.data.projects.map(p => p.id).sort(), [publishedId, project.id].sort());
+    const rejected = await writeSkill('', { name: `New ${fixture}`, projectIds: [project.id] }, 'POST');
+    assert.equal(rejected.status, 409);
+    assert.equal(rejected.body.code, 'SKILL_RELATION_CONFLICT');
+});
+
+test('creating a skill with a missing reference leaves no partial skill', async () => {
+    const name = `Missing ${fixture}`;
+    const result = await writeSkill('', { name, projectIds: [publishedId, randomUUID()] }, 'POST');
+    assert.equal(result.status, 409);
+    assert.equal(await prisma.skill.count({ where: { name } }), 0);
+});
+
+test('skill writes preserve omitted groups, deduplicate IDs and clear explicit empty arrays', async () => {
+    const created = await writeSkill('', {
+        name: `Partial ${fixture}`, projectIds: [publishedId, publishedId],
+    }, 'POST');
+    assert.equal(created.status, 201);
+    const path = '/' + created.body.data.id;
+    assert.deepEqual(created.body.data.projects.map(p => p.id), [publishedId]);
+    const renamed = await writeSkill(path, { name: `Renamed ${fixture}` });
+    assert.equal(renamed.status, 200);
+    assert.deepEqual(renamed.body.data.projects.map(p => p.id), [publishedId]);
+    const edited = await writeSkill(path, { isPublic: false, projectIds: [draftId] });
+    assert.equal(edited.status, 200);
+    assert.equal(edited.body.data.isPublic, false);
+    assert.deepEqual(edited.body.data.projects.map(p => p.id), [draftId]);
+    const partial = await writeSkill(path + '/relations', { educationIds: [] });
+    assert.equal(partial.status, 200);
+    assert.deepEqual(partial.body.data.projects.map(p => p.id), [draftId]);
+    const cleared = await writeSkill(path + '/relations', { projectIds: [] });
+    assert.equal(cleared.status, 200);
+    assert.deepEqual(cleared.body.data.projects, []);
+});
+
+test('relations validate the skill ID and body before writing and require an active skill', async () => {
+    const skill = await prisma.skill.create({
+        data: { name: `Validation ${fixture}`, normalizedName: `validation${fixture}`, projects: { create: { projectId: publishedId } } },
+    });
+    const path = '/' + skill.id + '/relations';
+    for (const body of [{}, { projectIds: null }, { projectIds: 'bad' }, { projectIds: [], educationIds: ['bad'] }, { projectIds: [], name: 'bad' }]) {
+        assert.equal((await writeSkill(path, body)).status, 400);
+    }
+    assert.equal((await writeSkill('/invalid/relations', { projectIds: [] })).status, 400);
+    await prisma.skill.update({ where: { id: skill.id }, data: { deletedAt: new Date() } });
+    assert.equal((await writeSkill(path, { projectIds: [] })).status, 404);
+    assert.equal(await prisma.projectSkill.count({ where: { skillId: skill.id, projectId: publishedId } }), 1);
 });
 
 test('trash requires administrator access', async () => {
@@ -379,19 +487,6 @@ test('project 4-state lifecycle (DRAFT, PUBLISHED, FEATURED, PRIMARY) syncs flag
     }
 });
 
-test('failed LinkedIn replacement retains existing imported certificates', async () => {
-    const certificate = await prisma.certificate.create({
-        data: { name: `Imported ${fixture}`, issuingOrganization: 'Audit', issueDate: new Date(), isImportedFromLinkedIn: true },
-    });
-    const repository = new PrismaLinkedInSyncRepository();
-    await assert.rejects(repository.upsertCertificates([{
-        name: 'Invalid', issuingOrganization: 'Audit', issueDate: new Date('invalid'),
-        isImportedFromLinkedIn: true,
-    }]));
-    assert.ok(await prisma.certificate.findUnique({ where: { id: certificate.id } }));
-    await prisma.certificate.delete({ where: { id: certificate.id } });
-});
-
 test('LinkedIn pagination fetches every page before returning data', async () => {
     const originalGet = axios.get;
     const originalToken = env.LINKEDIN_API_TOKEN;
@@ -399,12 +494,12 @@ test('LinkedIn pagination fetches every page before returning data', async () =>
     env.LINKEDIN_API_TOKEN = 'local-test-key';
     axios.get = async (_url, options) => {
         pages.push(options.params.page);
-        return { status: 200, data: { success: true, data: [{ title: `Item ${options.params.page}` }], has_more: options.params.page === 1 } };
+        return { status: 200, data: { success: true, data: [{ title: `Item ${options.params.page}`, company: { name: "Company" }, date: { start: "2023" } }], has_more: options.params.page === 1 } };
     };
     try {
-        const items = await new LinkedInService().fetchExperiences('test-urn');
+        const items = await new LinkedInService().fetch('experiences', 'test-urn');
         assert.deepEqual(pages, [1, 2]);
-        assert.equal(items.length, 2);
+        assert.equal(items.records.length, 2);
     } finally {
         axios.get = originalGet;
         env.LINKEDIN_API_TOKEN = originalToken;
@@ -417,7 +512,7 @@ test('LinkedIn incomplete responses do not become empty successful syncs', async
     env.LINKEDIN_API_TOKEN = 'local-test-key';
     axios.get = async () => ({ status: 202, data: { success: false, message: 'Processing' } });
     try {
-        await assert.rejects(new LinkedInService().fetchExperiences('test-urn'), /no entregó todos los datos de experiencias/);
+        await assert.rejects(new LinkedInService().fetch('experiences', 'test-urn'), /no entregó todos los datos de experiencias/);
     } finally {
         axios.get = originalGet;
         env.LINKEDIN_API_TOKEN = originalToken;
