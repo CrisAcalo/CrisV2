@@ -8,10 +8,11 @@ import { env } from '../../config/env';
 const text = z.string().trim().min(1).max(500);
 const identity = { id: z.union([text, z.number().int().safe()]).nullish() };
 const date = z.object({ start: text, end: text.nullish() });
-const history = { ...identity, date, skills: z.array(text.max(100)).max(100).nullish() };
+const history = { date, skills: z.array(text.max(100)).max(100).nullish() };
 const experience = z.object({
-    ...history, title: text, company: z.object({ name: text }), description: z.string().max(12000).nullish(),
+    ...identity, ...history, title: text, company: z.object({ name: text }), description: z.string().max(12000).nullish(),
 });
+// SaleLeads identifies the school with "id". Several degrees can share that ID.
 const education = z.object({ ...history, school: text, degree: text.nullish() });
 const certificate = z.object({
     ...identity, title: text, authority: text, issued_at: text,
@@ -41,9 +42,9 @@ function mapRecord(section: Section, raw: unknown): ImportRecord {
     const start = parseDate(row.date.start);
     const end = !row.date.end || /^present$/i.test(row.date.end) ? null : parseDate(row.date.end);
     if (end && end < start) throw new Error('Invalid range');
-    const common = { start, end, skills: row.skills ?? [], externalId: row.id?.toString() };
+    const common = { start, end, skills: row.skills ?? [] };
     return 'company' in row
-        ? { ...common, title: row.title, organization: row.company.name, description: row.description }
+        ? { ...common, title: row.title, organization: row.company.name, description: row.description, externalId: row.id?.toString() }
         : { ...common, title: row.degree ?? 'Grado no especificado', organization: row.school };
 }
 
@@ -71,7 +72,7 @@ export class LinkedInService implements ILinkedInService {
             try {
                 response = await axios.get(`${this.BASE_URL}/${endpoint}`, {
                     headers: this.getHeaders(),
-                    timeout: 15000,
+                    timeout: 30_000,
                     signal,
                     maxRedirects: 0,
                     maxContentLength: 1024 * 1024,
@@ -82,6 +83,10 @@ export class LinkedInService implements ILinkedInService {
                 console.error(`[LinkedInService] ${label} request failed`, { status, page });
                 if (status === 429) throw new BadRequestError('Se alcanzó el límite de solicitudes de LinkedIn.');
                 if (status === 401 || status === 403) throw new BadRequestError('La clave de LinkedIn no tiene acceso a este recurso.');
+                if (status && status >= 500) throw new BadRequestError('El proveedor de LinkedIn falló. Inténtalo más tarde.');
+                if (signal.aborted || (axios.isAxiosError(error) && ['ECONNABORTED', 'ETIMEDOUT'].includes(error.code ?? ''))) {
+                    throw new BadRequestError('El proveedor de LinkedIn tardó demasiado en responder. Inténtalo más tarde.');
+                }
                 throw new BadRequestError(`No se pudieron obtener ${label} de LinkedIn.`);
             }
 

@@ -129,6 +129,15 @@ test('a certificate stays deleted after permanent removal and invalid URLs are s
     assert.equal(await db.certificate.count(), 0);
 });
 
+test('different degrees at the same school remain distinct even with a shared provider id', async () => {
+    const school = { id: '15099024', school: 'University', date: { start: 'Feb 2025' }, skills: [] };
+    rows = [{ ...school, degree: 'First degree' }, { ...school, degree: 'Second degree' }];
+    const { data } = await preview('educations');
+    assert.deepEqual(data.items.map(row => row.title), ['First degree', 'Second degree']);
+    assert.deepEqual(data.warnings, []);
+    assert.equal(await db.education.count(), 0);
+});
+
 test('changed profile rejects a preview and competing education imports roll back all rows', async () => {
     rows = [{ school: 'School', degree: 'Degree', date: { start: '2020', end: 'Present' } }];
     const old = await preview('educations');
@@ -165,6 +174,11 @@ test('quota exhaustion and partial pagination stop the preview without retries o
         axios.get = async () => { count++; throw { isAxiosError: true, response: { status: 429 } }; };
         assert.match((await preview('experiences')).message, /límite/);
         assert.equal(count, 1);
+        axios.get = async () => { count++; throw { isAxiosError: true, response: { status: 500 } }; };
+        assert.match((await preview('experiences')).message, /proveedor de LinkedIn falló/);
+        axios.get = async () => { count++; throw { isAxiosError: true, code: 'ECONNABORTED' }; };
+        assert.match((await preview('experiences')).message, /tardó demasiado/);
+        assert.equal(count, 3);
         axios.get = async () => ({
             status: 200, headers: { 'x-ratelimit-requests-remaining': '0' },
             data: { success: true, data: [{}], has_more: true },

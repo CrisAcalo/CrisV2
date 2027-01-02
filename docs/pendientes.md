@@ -8,7 +8,7 @@ El [informe del 1 de enero de 2027](revision-2027-01-01.md) contiene las medicio
 
 - [x] **01. Guardar tecnologías y vínculos en una sola transacción.** Validar las listas, conservar los grupos omitidos, permitir vaciarlos explícitamente y revertir la escritura completa ante una referencia inválida. Ver [contrato y pruebas](#guardado-de-tecnologías).
 - [x] **02. Proteger la carga de proyectos.** Registrar claves estables, previsualizar cambios, crear solo faltantes y confirmar las escrituras juntas. Se verificaron renombrados, ediciones, visibilidad, papelera y bajas definitivas. Ver [carga de proyectos](#carga-de-proyectos).
-- [x] **03. Preservar la trayectoria importada.** Se revisan y confirman filas concretas. Se conservan ediciones y bajas. Las pruebas simulan el contrato, la paginación y el agotamiento de cuota. Ver [alcance y comprobación con el proveedor](#importación-de-linkedin).
+- [x] **03. Preservar la trayectoria importada.** Se revisan y confirman filas concretas. Se conservan ediciones y bajas. Se verificaron las tres secciones con el proveedor real. Las pruebas simulan también múltiples páginas y el agotamiento de cuota. Ver [alcance y comprobación con el proveedor](#importación-de-linkedin).
 - [x] **04. Recuperar el CI.** Se separaron las auditorías, se incorporó ESLint y se comprobó el flujo con instalación limpia en Node.js 22. Ver [integración continua](#integración-continua).
 - [ ] **05. Verificar controles de producción.** Completar los seis pasos de [antes de publicar](#antes-de-publicar). Probar en un entorno de ensayo qué sucede si falta cada clave de Turnstile por separado. Registrar el resultado sin incluir secretos.
 
@@ -49,7 +49,22 @@ Se verificó la revisión `9c4eb5955d08` en Render antes de publicar el panel. L
 La [guía del backend](../backend/README.md#importación-de-linkedin) detalla las opciones y el contrato. La vista previa muestra las filas descartadas, las vinculaciones sugeridas y la cuota restante si el proveedor la informa. Una nueva consulta reemplaza la vista previa anterior de la sesión. Al confirmar se usan los datos ya consultados.
 
 - Las [pruebas de LinkedIn](../backend/tests/linkedin.integration.cjs) verifican las tres secciones con PostgreSQL, un proveedor simulado y sesiones independientes. Cubren duplicados, fechas inválidas, vinculación con registros archivados, identificadores estables, bajas definitivas, cambios de perfil, expiración y reversión de importaciones simultáneas.
-- **Pendiente con el proveedor real.** Comprobar la clave vigente y la cuota del plan antes de la primera consulta. Revisar el formato de fechas, los identificadores, la paginación y los avisos. Si el proveedor cambia la identidad de una fila ya vinculada, omitirla para evitar duplicados. No publicar registros como prueba.
+
+### Verificación en vivo · 1 de enero de 2027 (Ecuador)
+
+Se ejecutó el caso de uso de vista previa desde el entorno local con la clave local de RapidAPI y el URN guardado en producción. Antes de consultar se creó y verificó una rama de respaldo de Neon, sin cómputo, porque el cupo de instantáneas estaba ocupado. El respaldo contiene el estado posterior a las dos migraciones. No se confirmó la importación. No se inició sesión en el panel de producción ni se comprobó la clave instalada en Render.
+
+| Sección y documentación de SaleLeads | Registros importados en la base | Filas válidas recibidas | Coincidencias sugeridas |
+| --- | ---: | ---: | ---: |
+| [Experiencia](https://docs.saleleads.ai/api-reference/user-additional-data/get-user-experiences) | 6 | 4 | 2 |
+| [Educación](https://docs.saleleads.ai/api-reference/user-additional-data/get-user-education) | 1 | 1 | 1 |
+| [Certificados](https://docs.saleleads.ai/api-reference/user-additional-data/get-user-lisences-and-certifications) | 2 | 2 | 2 |
+
+Las tres respuestas correctas llegaron en una página por sección, con `has_more=false`, totales coherentes y fechas de mes y año. No se descartó ninguna fila. Hubo cinco intentos, incluidos un tiempo de espera agotado y un HTTP 500 al consultar experiencia. Las [cabeceras de RapidAPI](https://docs.rapidapi.com/docs/response-headers) indicaron un saldo final de 47 de 50 solicitudes. Se mantiene el límite global de 45 segundos y se amplió el margen por página a 30 segundos, sin reintentos automáticos.
+
+Según el [esquema del proveedor](https://docs.saleleads.ai/api-reference/openapi.json), el ID de educación identifica a la institución. Se corrigió la clave para distinguir varios estudios en un mismo centro. La prueba de regresión incluye dos títulos con el mismo centro y mes de inicio.
+
+**Próxima revisión editorial.** Compara las dos experiencias sin coincidencia con las ya guardadas antes de decidir si vincularlas. Si hay dudas, omítelas. La diferencia de recuentos por sí sola no demuestra que falten registros ni que sobren.
 
 ## Integración continua
 
