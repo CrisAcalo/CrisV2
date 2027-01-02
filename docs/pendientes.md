@@ -10,7 +10,7 @@ El [informe del 1 de enero de 2027](revision-2027-01-01.md) contiene las medicio
 - [x] **02. Proteger la carga de proyectos.** Registrar claves estables, previsualizar cambios, crear solo faltantes y confirmar las escrituras juntas. Se verificaron renombrados, ediciones, visibilidad, papelera y bajas definitivas. Ver [carga de proyectos](#carga-de-proyectos).
 - [x] **03. Preservar la trayectoria importada.** Se revisan y confirman filas concretas. Se conservan ediciones y bajas. Se verificaron las tres secciones con el proveedor real. Las pruebas simulan también múltiples páginas y el agotamiento de cuota. Ver [alcance y comprobación con el proveedor](#importación-de-linkedin).
 - [x] **04. Recuperar el CI.** Se separaron las auditorías, se incorporó ESLint y se comprobó el flujo con instalación limpia en Node.js 22. Ver [integración continua](#integración-continua).
-- [ ] **05. Verificar controles de producción.** Completar los seis pasos de [antes de publicar](#antes-de-publicar). Probar en un entorno de ensayo qué sucede si falta cada clave de Turnstile por separado. Registrar el resultado sin incluir secretos.
+- [ ] **05. Verificar controles de producción.** Se ensayaron la restauración y los escenarios de Turnstile con claves ausentes. Ver [resultados y verificaciones pendientes](#controles-de-producción).
 
 ### 2. API, panel y operación
 
@@ -31,6 +31,8 @@ El [informe del 1 de enero de 2027](revision-2027-01-01.md) contiene las medicio
 - [ ] **17. Mejorar la accesibilidad.** Completar la navegación de miniaturas, foco y semántica. Añadir controles para reordenar sin arrastrar. Verificar teclado y pantalla táctil.
 - [ ] **18. Aclarar la privacidad de las capturas.** Indicar que ocultar cambia la presentación. Retirar del directorio público cualquier archivo que requiera control de acceso y comprobarlo por URL directa.
 - [ ] **19. Facilitar el descubrimiento de proyectos.** Generar sitemap de fichas publicadas, comprobar la retirada de bajas y las vistas previas sociales. Mostrar el enlace al caso de estudio en la cuadrícula cuando corresponda y recomendar otro proyecto al final de la ficha.
+- [ ] **23. Respetar las descripciones con guiones.** En la próxima revisión de la trayectoria, conservar el texto de origen y tratar cada línea que empiece por `- ` como elemento de lista. Probar párrafos mixtos y «Leer más» con [estos criterios de diseño](trayectoria-y-proyectos.md#regla-de-diseño-para-las-descripciones).
+- [ ] **24. Conectar experiencias y proyectos.** Revisar las [seis asociaciones propuestas](trayectoria-y-proyectos.md#qué-mostrar) y la atribución de cada etapa. La propuesta incluye navegación en ambos sentidos, edición manual, publicación y papelera.
 
 ### 4. Mantenimiento y cobertura
 
@@ -101,6 +103,15 @@ El panel envía una petición por guardado. Primero se debe desplegar el backend
 | Exposición de la API | CORS con orígenes explícitos, documentación de la API restringida en producción, cabeceras defensivas y registros estructurados de accesos y escrituras administrativas. |
 | Integraciones | Los avisos de contacto tienen un presupuesto diario persistido; el mensaje se guarda aunque no salga el aviso. La importación de LinkedIn requiere una vista previa y confirmación explícita. |
 | Anti-DDoS y anti-bots | Límites escalonados por IP (`120/min` global en `/api`, `60/15m` escrituras, `3/5m` ráfaga y `5/h` en contacto), honeypot silencioso, Cloudflare Turnstile (`action: contact` + `siteverify` fail-closed), caché pública `GET` (`60s` + `SWR 300s`), timeout en cliente (`15s`) y timeouts HTTP anti-Slowloris en Node. |
+
+## Controles de producción
+
+Comprobaciones del 1 de enero de 2027, hora de Ecuador. El punto 05 sigue abierto.
+
+- **Respaldo.** Se restauró la instantánea anterior a las dos migraciones de importación en una rama temporal de Neon. Se comprobó su identidad con una transacción de solo lectura. Coincidieron las 11 migraciones de ese momento, los 14 proyectos, las 72 tecnologías y los recuentos de trayectoria. La rama de ensayo vence el 2 de enero a las 22:10 de Ecuador. Producción sigue en su rama original. Se conserva el respaldo posterior, creado antes de la consulta de LinkedIn.
+- **Lecturas públicas.** La portada carga el formulario y el widget de Turnstile. La API acepta el origen de Netlify en la consulta previa de contacto. La documentación de la API devuelve 404. Sin sesión, configuración y sesión del gateway devuelven 401 con `no-store`. Esto no verifica la clave privada ni la entrega de avisos.
+- **Ensayo local con PostgreSQL aislado.** Se reprodujo la aceptación sin secreto en modo producción y se corrigió. Las [pruebas de API](../backend/tests/security.api.cjs) comprueban que sin secreto la solicitud recibe 503 sin escritura ni llamadas externas y que con secreto y sin token recibe 403. Las [pruebas del frontend](../frontend/tests/security-gateway.cjs) pasaron en dos builds. Con clave pública de prueba aparece el widget y sin ella se conservan los canales directos y se oculta el formulario. Se usaron proveedores simulados.
+- **Por verificar en las cuentas reales.** Rotación de credenciales, estado de MFA y acceso de recuperación, sesión autenticada y revocación en el dominio público, configuración efectiva de Turnstile y entrega de un mensaje a un destinatario controlado. También queda pendiente el ensayo de despublicación y restauración. No se cambiaron credenciales, permisos ni visibilidad de contenidos en estas pruebas.
 
 ## Antes de publicar
 

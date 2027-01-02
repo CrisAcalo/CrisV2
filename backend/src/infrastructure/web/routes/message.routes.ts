@@ -71,6 +71,10 @@ const messageController = new MessageController(messageUseCases);
  *                 type: string
  *               content:
  *                 type: string
+ *               turnstileToken:
+ *                 type: string
+ *                 maxLength: 2048
+ *                 description: Required in production
  *     responses:
  *       201:
  *         description: Message saved with its email notification status
@@ -89,6 +93,10 @@ const messageController = new MessageController(messageUseCases);
  *                   enum: [accepted, failed, disabled]
  *       400:
  *         description: Validation Error
+ *       403:
+ *         description: Verification token missing or rejected
+ *       503:
+ *         description: Contact form unavailable
  */
 router.post('/', validateRequest(createMessageSchema), rejectContactHoneypot, verifyContactTurnstile, messageController.createMessage);
 

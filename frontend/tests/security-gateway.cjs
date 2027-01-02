@@ -17,6 +17,23 @@ const browser = { Origin: fixtureOrigin.origin, 'X-Portfolio-Request': '1' };
 const loginHeaders = { ...browser, 'Content-Type': 'application/json' };
 const call = (path, options) => fetch(new URL('/api/admin-gateway/' + path, fixtureOrigin), options);
 
+test('production build keeps direct contact available without a Turnstile site key', async () => {
+    const response = await fetch(fixtureOrigin);
+    assert.equal(response.status, 200);
+    const html = await response.text();
+    const contact = html.match(/<section id="contacto"[\s\S]*?<\/section>/)?.[0];
+    assert.ok(contact);
+    assert.match(contact, /href="mailto:/);
+    assert.match(contact, /href="https:\/\/www\.linkedin\.com\//);
+    if (process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim()) {
+        assert.match(contact, /data-testid="turnstile-widget"/);
+        assert.match(contact, /<form\b/);
+    } else {
+        assert.doesNotMatch(contact, /<form\b/);
+        assert.match(contact, /El formulario no está disponible/);
+    }
+});
+
 test('gateway checks the origin and revokes a server session on bodyless logout', async () => {
     const anonymous = await call('projects');
     assert.equal(anonymous.status, 401);

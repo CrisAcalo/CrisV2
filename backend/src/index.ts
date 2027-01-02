@@ -32,7 +32,7 @@ const startServer = async () => {
             if (env.TURNSTILE_SECRET) {
                 console.log('🛡️ Verificación Cloudflare Turnstile activa.');
             } else if (process.env.NODE_ENV === 'production') {
-                console.warn('⚠️ Turnstile desactivado (define TURNSTILE_SECRET).');
+                console.warn('⚠️ Formulario de contacto deshabilitado. Configura TURNSTILE_SECRET.');
             }
         });
 

@@ -9,7 +9,7 @@ const SITEVERIFY_TIMEOUT_MS = 8_000;
 
 export type TurnstileResult =
     | { ok: true }
-    | { ok: false; code: 'TURNSTILE_REQUIRED' | 'TURNSTILE_FAILED' };
+    | { ok: false; code: 'TURNSTILE_REQUIRED' | 'TURNSTILE_FAILED' | 'CONTACT_UNAVAILABLE' };
 
 interface SiteverifyResponse {
     success?: unknown;
@@ -24,7 +24,9 @@ export async function verifyTurnstileToken(
     expectedAction = CONTACT_TURNSTILE_ACTION,
 ): Promise<TurnstileResult> {
     if (!env.TURNSTILE_SECRET) {
-        return { ok: true };
+        return process.env.NODE_ENV === 'production'
+            ? { ok: false, code: 'CONTACT_UNAVAILABLE' }
+            : { ok: true };
     }
 
     if (typeof token !== 'string' || token.trim().length === 0 || token.length > 2048) {

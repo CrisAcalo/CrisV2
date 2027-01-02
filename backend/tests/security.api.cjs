@@ -23,6 +23,8 @@ Object.assign(process.env, {
     ADMIN_MFA_SECRETS: '',
     CONTACT_EMAIL_DAILY_LIMIT: '2',
     PUBLIC_SITE_ORIGIN: 'https://portfolio.example.test',
+    TURNSTILE_SECRET: 'ts_test_only',
+    TURNSTILE_HOSTNAMES: 'portfolio.example.test',
     RESEND_API_KEY: 're_test_only',
     RESEND_FROM: 'contacto@example.test',
     MAIL_TO: 'owner@example.test',
@@ -45,6 +47,9 @@ const validContact = {
     subject: 'Question from visitor',
     content: 'Private text that belongs only in the dashboard',
 };
+const verifiedContact = { ...validContact, turnstileToken: 'fixture-only' };
+const siteverifyUrl = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
+const verifiedResponse = { status: 200, data: { success: true, action: 'contact', hostname: 'portfolio.example.test' } };
 let server;
 let origin;
 let bearer;
@@ -184,6 +189,7 @@ test('daily Resend budget limits provider calls while allowing messages to be sa
     const originalPost = axios.post;
     const payloads = [];
     axios.post = async (url, payload, options) => {
+        if (url === siteverifyUrl) return verifiedResponse;
         assert.equal(url, 'https://api.resend.com/emails');
         assert.equal(options.maxRedirects, 0);
         payloads.push(payload);
@@ -193,7 +199,7 @@ test('daily Resend budget limits provider calls while allowing messages to be sa
     };
     try {
         const sendMessage = () => request('/api/messages', {
-            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(validContact),
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(verifiedContact),
         });
         const responses = await Promise.all([sendMessage(), sendMessage(), sendMessage()]);
         const receipts = await Promise.all(responses.map(async response => {
@@ -239,6 +245,34 @@ test('contact honeypot silently drops bot submissions without touching database 
         assert.equal(await prisma.message.count({ where: { senderName: botSender } }), 0);
     } finally {
         axios.post = originalPost;
+    }
+});
+
+test('production without a Turnstile secret cannot save contact messages or send notifications', async () => {
+    contactBurstRateLimit.resetKey('127.0.0.1');
+    contactRateLimit.resetKey('127.0.0.1');
+    const previousSecret = env.TURNSTILE_SECRET;
+    const originalPost = axios.post;
+    const senderName = `Missing secret ${marker}`;
+    let calls = 0;
+    try {
+        env.TURNSTILE_SECRET = undefined;
+        axios.post = async () => { calls++; return verifiedResponse; };
+        for (const payload of [validContact, verifiedContact]) {
+            const response = await request('/api/messages', {
+                method: 'POST', headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ ...payload, senderName }),
+            });
+            assert.equal(response.status, 503);
+            assert.equal((await response.json()).code, 'CONTACT_UNAVAILABLE');
+            assert.match(response.headers.get('cache-control'), /no-store/);
+        }
+        assert.equal(calls, 0);
+        assert.equal(await prisma.message.count({ where: { senderName } }), 0);
+    } finally {
+        env.TURNSTILE_SECRET = previousSecret;
+        axios.post = originalPost;
+        await prisma.message.deleteMany({ where: { senderName } });
     }
 });
 
@@ -318,20 +352,20 @@ test('contact burst rate limit blocks rapid floods with 429', async () => {
     contactRateLimit.resetKey('127.0.0.1');
     const floodSender = `Flood ${marker}`;
     const originalPost = axios.post;
-    axios.post = async () => ({ status: 200, data: { id: 'flood-id' } });
+    axios.post = async url => url === siteverifyUrl ? verifiedResponse : { status: 200, data: { id: 'flood-id' } };
     try {
         for (let i = 0; i < 3; i += 1) {
             const ok = await request('/api/messages', {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ ...validContact, senderName: floodSender }),
+                body: JSON.stringify({ ...verifiedContact, senderName: floodSender }),
             });
             assert.equal(ok.status, 201);
         }
         const blocked = await request('/api/messages', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ ...validContact, senderName: floodSender }),
+            body: JSON.stringify({ ...verifiedContact, senderName: floodSender }),
         });
         assert.equal(blocked.status, 429);
         assert.ok(blocked.headers.get('ratelimit') || blocked.headers.get('retry-after'));

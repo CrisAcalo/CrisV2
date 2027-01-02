@@ -155,6 +155,8 @@ La API aplica varias capas defensivas en aplicación (`L7`):
 - **Cloudflare Turnstile (Managed):** el frontend envía `turnstileToken` y el backend valida en `siteverify` (fail-closed) que `success === true`, `action === "contact"` y que `hostname` pertenezca a `TURNSTILE_HOSTNAMES` (sin permitir `localhost`/`127.0.0.1` en producción). Configura:
   - En **Render:** `TURNSTILE_SECRET` y `TURNSTILE_HOSTNAMES=cristianacalo.netlify.app`
   - En **Netlify:** `NEXT_PUBLIC_TURNSTILE_SITE_KEY=<site_key>`
+- Con `NODE_ENV=production`, si falta el secreto, el endpoint de contacto responde 503 con `CONTACT_UNAVAILABLE` para envíos válidos, sin persistir mensajes ni enviar avisos. Un token ausente o rechazado con el secreto configurado devuelve 403. La validación de campos, los límites y el filtro de bots se aplican antes. El desarrollo local sin claves sigue disponible.
+- Si falta la clave pública en el build de producción, el sitio mantiene el correo directo y LinkedIn y oculta el formulario. Tras agregar la clave en Netlify, genera un nuevo build. Ver [validación en el servidor de Cloudflare](https://developers.cloudflare.com/turnstile/get-started/server-side-validation/).
 - **Caché y timeouts anti-Slowloris:** los `GET`/`HEAD` públicos no sensibles incluyen `Cache-Control: public, max-age=60, stale-while-revalidate=300` y el servidor HTTP fija `keepAliveTimeout=65s`, `headersTimeout=66s`, `requestTimeout=30s` y `maxRequestsPerSocket=100`.
 - **Capa L3/L4 recomendada:** para absorber ataques volumétricos antes de llegar a Render/Netlify, coloca un dominio propio tras **Cloudflare Free** (proxy DNS naranja + WAF básico + Bot Fight Mode).
 

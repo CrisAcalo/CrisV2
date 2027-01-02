@@ -23,6 +23,14 @@ export const verifyContactTurnstile: RequestHandler = async (req, res, next) => 
     const token = req.body?.turnstileToken ?? req.body?.['cf-turnstile-response'];
     const result = await verifyTurnstileToken(token, req.ip);
     if (!result.ok) {
+        if (result.code === 'CONTACT_UNAVAILABLE') {
+            res.status(503).json({
+                status: 'error',
+                code: result.code,
+                message: 'El formulario no está disponible. Usa el correo directo o LinkedIn.',
+            });
+            return;
+        }
         res.status(403).json({
             status: 'error',
             code: result.code,

@@ -14,6 +14,7 @@ import styles from './ContactSection.module.css';
 const limits = { name: 100, email: 254, subject: 200, content: 1000 };
 const contactEmail = 'cristianchoacalo@gmail.com';
 const turnstileSiteKey = process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY?.trim() || '';
+const contactUnavailable = 'El formulario no está disponible. Escríbeme por correo directo o LinkedIn.';
 const defaultValues = { name: '', email: '', subject: '', content: '', website: '' };
 
 const contactSchema = z.object({
@@ -74,7 +75,7 @@ export const ContactSection = () => {
           : timedOut
             ? 'La solicitud tardó demasiado. Intenta de nuevo en unos momentos.'
             : 'No se pudo confirmar la recepción. Intenta de nuevo o usa el correo directo.';
-      setFeedback({ type: 'error', text });
+      setFeedback({ type: 'error', text: status === 503 ? contactUnavailable : text });
     } finally {
       if (turnstileSiteKey) {
         setTurnstileToken('');
@@ -114,79 +115,83 @@ export const ContactSection = () => {
           </SectionReveal>
         </div>
 
-        <SectionReveal className={styles.composer} trackHeight>
-          <form className={styles.form} aria-label="Enviar un mensaje" onSubmit={handleSubmit(onSubmit, () => setFeedback(null))} noValidate>
-            <div className={styles.fieldPair}>
-              <div>
-                <label htmlFor="contact-name">Nombre</label>
-                <input id="contact-name" autoComplete="name" required maxLength={limits.name} readOnly={isSubmitting} {...register('name')}
-                  aria-invalid={!!errors.name} aria-describedby={errors.name ? 'contact-name-error' : undefined} />
-                {errors.name && <p id="contact-name-error" className={styles.fieldError}>{errors.name.message}</p>}
+        {process.env.NODE_ENV === 'production' && !turnstileSiteKey ? (
+          <p className="portfolio-contact-intro">{contactUnavailable}</p>
+        ) : (
+          <SectionReveal className={styles.composer} trackHeight>
+            <form className={styles.form} aria-label="Enviar un mensaje" onSubmit={handleSubmit(onSubmit, () => setFeedback(null))} noValidate>
+              <div className={styles.fieldPair}>
+                <div>
+                  <label htmlFor="contact-name">Nombre</label>
+                  <input id="contact-name" autoComplete="name" required maxLength={limits.name} readOnly={isSubmitting} {...register('name')}
+                    aria-invalid={!!errors.name} aria-describedby={errors.name ? 'contact-name-error' : undefined} />
+                  {errors.name && <p id="contact-name-error" className={styles.fieldError}>{errors.name.message}</p>}
+                </div>
+                <div>
+                  <label htmlFor="contact-email">Correo</label>
+                  <input id="contact-email" type="email" autoComplete="email" required maxLength={limits.email} readOnly={isSubmitting} {...register('email')}
+                    aria-invalid={!!errors.email} aria-describedby={errors.email ? 'contact-email-error' : undefined} />
+                  {errors.email && <p id="contact-email-error" className={styles.fieldError}>{errors.email.message}</p>}
+                </div>
               </div>
               <div>
-                <label htmlFor="contact-email">Correo</label>
-                <input id="contact-email" type="email" autoComplete="email" required maxLength={limits.email} readOnly={isSubmitting} {...register('email')}
-                  aria-invalid={!!errors.email} aria-describedby={errors.email ? 'contact-email-error' : undefined} />
-                {errors.email && <p id="contact-email-error" className={styles.fieldError}>{errors.email.message}</p>}
+                <label htmlFor="contact-subject">Asunto</label>
+                <input id="contact-subject" required maxLength={limits.subject} readOnly={isSubmitting} {...register('subject')}
+                  aria-invalid={!!errors.subject} aria-describedby={errors.subject ? 'contact-subject-error' : undefined} />
+                {errors.subject && <p id="contact-subject-error" className={styles.fieldError}>{errors.subject.message}</p>}
               </div>
-            </div>
-            <div>
-              <label htmlFor="contact-subject">Asunto</label>
-              <input id="contact-subject" required maxLength={limits.subject} readOnly={isSubmitting} {...register('subject')}
-                aria-invalid={!!errors.subject} aria-describedby={errors.subject ? 'contact-subject-error' : undefined} />
-              {errors.subject && <p id="contact-subject-error" className={styles.fieldError}>{errors.subject.message}</p>}
-            </div>
-            <div>
-              <label htmlFor="contact-content">Mensaje</label>
-              <textarea id="contact-content" rows={5} required maxLength={limits.content} readOnly={isSubmitting} {...register('content')}
-                aria-invalid={!!errors.content} aria-describedby={errors.content ? 'contact-content-error' : 'contact-content-hint'} />
-              <div className={styles.messageMeta}>
-                {errors.content
-                  ? <p id="contact-content-error" className={styles.fieldError}>{errors.content.message}</p>
-                  : <p aria-hidden="true">Mínimo 10 caracteres</p>}
-                <span id="contact-content-hint" className="sr-only">Entre 10 y {limits.content} caracteres.</span>
-                <span className={styles.counter} aria-hidden="true">{messageLength} / {limits.content}</span>
+              <div>
+                <label htmlFor="contact-content">Mensaje</label>
+                <textarea id="contact-content" rows={5} required maxLength={limits.content} readOnly={isSubmitting} {...register('content')}
+                  aria-invalid={!!errors.content} aria-describedby={errors.content ? 'contact-content-error' : 'contact-content-hint'} />
+                <div className={styles.messageMeta}>
+                  {errors.content
+                    ? <p id="contact-content-error" className={styles.fieldError}>{errors.content.message}</p>
+                    : <p aria-hidden="true">Mínimo 10 caracteres</p>}
+                  <span id="contact-content-hint" className="sr-only">Entre 10 y {limits.content} caracteres.</span>
+                  <span className={styles.counter} aria-hidden="true">{messageLength} / {limits.content}</span>
+                </div>
               </div>
-            </div>
 
-            <div className={styles.honeypot} aria-hidden="true">
-              <label htmlFor="contact-website">Sitio web</label>
-              <input id="contact-website" type="text" tabIndex={-1} autoComplete="off" {...register('website')} />
-            </div>
-
-            {turnstileSiteKey && (
-              <div className={styles.turnstileWrap}>
-                <TurnstileWidget
-                  siteKey={turnstileSiteKey}
-                  onToken={setTurnstileToken}
-                  resetSignal={turnstileResetKey}
-                  onError={() => {
-                    setFeedback({
-                      type: 'error',
-                      text: 'No se pudo cargar la verificación de seguridad. Recarga la página o usa el correo directo.',
-                    });
-                  }}
-                />
+              <div className={styles.honeypot} aria-hidden="true">
+                <label htmlFor="contact-website">Sitio web</label>
+                <input id="contact-website" type="text" tabIndex={-1} autoComplete="off" {...register('website')} />
               </div>
-            )}
 
-            <div className={styles.actions}>
-              <button type="submit" className={`portfolio-button ${styles.submit}`} disabled={isSubmitting}>
-                {isSubmitting ? <LoaderCircle aria-hidden="true" size={17} className={styles.spinner} /> : <Send aria-hidden="true" size={17} />}
-                {isSubmitting ? 'Enviando…' : 'Enviar mensaje'}
-              </button>
-              <div role="status" aria-atomic="true" className={styles.status} data-state={feedback?.type}>
-                {isSubmitting && <span className="sr-only">Enviando mensaje.</span>}
-                {feedback && (
-                  <p>
-                    {feedback.type === 'success' ? <Check aria-hidden="true" size={18} /> : <CircleAlert aria-hidden="true" size={18} />}
-                    {feedback.text}
-                  </p>
-                )}
+              {turnstileSiteKey && (
+                <div className={styles.turnstileWrap}>
+                  <TurnstileWidget
+                    siteKey={turnstileSiteKey}
+                    onToken={setTurnstileToken}
+                    resetSignal={turnstileResetKey}
+                    onError={() => {
+                      setFeedback({
+                        type: 'error',
+                        text: 'No se pudo cargar la verificación de seguridad. Recarga la página o usa el correo directo.',
+                      });
+                    }}
+                  />
+                </div>
+              )}
+
+              <div className={styles.actions}>
+                <button type="submit" className={`portfolio-button ${styles.submit}`} disabled={isSubmitting}>
+                  {isSubmitting ? <LoaderCircle aria-hidden="true" size={17} className={styles.spinner} /> : <Send aria-hidden="true" size={17} />}
+                  {isSubmitting ? 'Enviando…' : 'Enviar mensaje'}
+                </button>
+                <div role="status" aria-atomic="true" className={styles.status} data-state={feedback?.type}>
+                  {isSubmitting && <span className="sr-only">Enviando mensaje.</span>}
+                  {feedback && (
+                    <p>
+                      {feedback.type === 'success' ? <Check aria-hidden="true" size={18} /> : <CircleAlert aria-hidden="true" size={18} />}
+                      {feedback.text}
+                    </p>
+                  )}
+                </div>
               </div>
-            </div>
-          </form>
-        </SectionReveal>
+            </form>
+          </SectionReveal>
+        )}
       </div>
     </section>
   );
