@@ -1,3 +1,4 @@
+import { lockHistoryEntry } from './historyPeriod';
 import { Prisma } from '@prisma/client';
 import { prisma } from './client';
 import { IEducationRepository } from '../../../domain/repositories/IEducationRepository';
@@ -46,22 +47,21 @@ export class PrismaEducationRepository implements IEducationRepository {
     }
 
     async update(id: string, data: Partial<Omit<Education, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt' | 'skills'>> & { skillIds?: string[] }): Promise<Education | null> {
-        const exists = await this.findById(id);
-        if (!exists) return null;
-
-        const { skillIds, ...rest } = data as any;
-        const row = await prisma.education.update({
-            where: { id },
-            data: {
-                ...rest,
-                skills: skillIds !== undefined ? {
-                    deleteMany: {},
-                    create: skillIds.map((sid: string) => ({ skillId: sid })),
-                } : undefined,
-            },
-            ...WITH_SKILLS,
+        return prisma.$transaction(async tx => {
+            if (!await lockHistoryEntry(tx, 'Education', id, data)) return null;
+            const { skillIds, ...rest } = data;
+            const row = await tx.education.update({
+                where: { id },
+                data: {
+                    ...rest,
+                    skills: skillIds === undefined ? undefined : {
+                        deleteMany: {}, create: [...new Set(skillIds)].map(skillId => ({ skillId })),
+                    },
+                },
+                ...WITH_SKILLS,
+            });
+            return mapEducation(row);
         });
-        return mapEducation(row);
     }
 
     async delete(id: string): Promise<boolean> {

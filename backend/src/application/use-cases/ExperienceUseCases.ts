@@ -1,8 +1,8 @@
-import { IExperienceRepository } from '../../domain/repositories/IExperienceRepository';
+import { ExperienceWrite, IExperienceRepository } from '../../domain/repositories/IExperienceRepository';
 import { NotFoundError } from '../../domain/errors/AppError';
 import { Experience } from '../../domain/entities';
 
-export type CreateExperienceDTO = Omit<Experience, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt' | 'skills'> & { skillIds?: string[] };
+export type CreateExperienceDTO = ExperienceWrite;
 export type UpdateExperienceDTO = Partial<CreateExperienceDTO>;
 
 export class ExperienceUseCases {

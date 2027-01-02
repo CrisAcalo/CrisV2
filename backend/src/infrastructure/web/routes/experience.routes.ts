@@ -16,6 +16,15 @@ const experienceController = new ExperienceController(experienceUseCases);
  * @swagger
  * components:
  *   schemas:
+ *     ExperienceProjectLinks:
+ *       type: array
+ *       description: Omit to keep associations or send an empty list to unlink all projects.
+ *       items:
+ *         type: object
+ *         required: [projectId]
+ *         properties:
+ *           projectId: { type: string, format: uuid }
+ *           note: { type: string, nullable: true, maxLength: 240 }
  *     Experience:
  *       type: object
  *       properties:
@@ -38,6 +47,14 @@ const experienceController = new ExperienceController(experienceUseCases);
  *           nullable: true
  *         isImportedFromLinkedIn:
  *           type: boolean
+ *         projects:
+ *           type: array
+ *           items:
+ *             type: object
+ *             properties:
+ *               id: { type: string, format: uuid }
+ *               title: { type: string }
+ *               note: { type: string, nullable: true }
  *         createdAt:
  *           type: string
  *           format: date-time
@@ -111,6 +128,8 @@ const requireAdmin = requireRole('ADMIN');
  *               - startDate
  *               - isImportedFromLinkedIn
  *             properties:
+ *               projectLinks:
+ *                 $ref: '#/components/schemas/ExperienceProjectLinks'
  *               role:
  *                 type: string
  *               company:
@@ -156,6 +175,8 @@ router.post('/', authGuard, requireAdmin, validateRequest(createExperienceSchema
  *           schema:
  *             type: object
  *             properties:
+ *               projectLinks:
+ *                 $ref: '#/components/schemas/ExperienceProjectLinks'
  *               role:
  *                 type: string
  *               company:

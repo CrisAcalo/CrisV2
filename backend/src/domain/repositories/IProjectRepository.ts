@@ -1,6 +1,6 @@
 import { Project, ProjectStatus } from '../entities';
 
-export type ProjectWrite = Omit<Project, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt' | 'skills' | 'status' | 'isPublished' | 'isFeatured'> & {
+export type ProjectWrite = Omit<Project, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt' | 'skills' | 'experiences' | 'status' | 'isPublished' | 'isFeatured'> & {
     status?: ProjectStatus;
     isPublished?: boolean;
     isFeatured?: boolean;

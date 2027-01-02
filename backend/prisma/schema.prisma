@@ -120,6 +120,7 @@ model Project {
   isFeatured        Boolean  @default(false)
   caseStudy         Json?
 
+  experiences     ExperienceProject[]
   skills          ProjectSkill[]
   portfolioImport PortfolioProjectImport?
 
@@ -137,6 +138,17 @@ model PortfolioProjectImport {
 
 // ─── Experience ───────────────────────────────────────────────────────────────
 
+model ExperienceProject {
+  experienceId String
+  projectId    String
+  note         String?    @db.VarChar(240)
+  experience   Experience @relation(fields: [experienceId], references: [id], onDelete: Cascade)
+  project      Project    @relation(fields: [projectId], references: [id], onDelete: Cascade)
+
+  @@id([experienceId, projectId])
+  @@index([projectId])
+}
+
 model Experience {
   id                     String  @id @default(uuid())
   role                   String
@@ -146,7 +158,8 @@ model Experience {
   description            String?
   isImportedFromLinkedIn Boolean @default(false)
 
-  skills ExperienceSkill[]
+  projects ExperienceProject[]
+  skills   ExperienceSkill[]
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt

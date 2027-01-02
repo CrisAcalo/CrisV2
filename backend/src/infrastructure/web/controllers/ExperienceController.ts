@@ -1,6 +1,16 @@
+import type { Experience } from '../../../domain/entities';
 import { Request, Response } from 'express';
 import { ExperienceUseCases } from '../../../application/use-cases/ExperienceUseCases';
 import { publicSkillReferences } from './publicSkillReferences';
+
+function publicExperience(experience: Experience) {
+    return {
+        ...experience,
+        skills: publicSkillReferences(experience.skills),
+        projects: experience.projects?.filter(p => !p.deletedAt && p.status !== 'DRAFT')
+            .map(({ id, title, note }) => ({ id, title, note })),
+    };
+}
 
 export class ExperienceController {
     constructor(private experienceUseCases: ExperienceUseCases) { }
@@ -10,10 +20,7 @@ export class ExperienceController {
         const experiences = await this.experienceUseCases.getAllExperiences(includeDeleted);
         res.json({
             status: 'success',
-            data: req.user?.role === 'ADMIN' ? experiences : experiences.map(experience => ({
-                ...experience,
-                skills: publicSkillReferences(experience.skills),
-            })),
+            data: req.user?.role === 'ADMIN' ? experiences : experiences.map(publicExperience),
         });
     }
 
@@ -21,10 +28,7 @@ export class ExperienceController {
         const experience = await this.experienceUseCases.getExperienceById(req.params.id as string);
         res.json({
             status: 'success',
-            data: req.user?.role === 'ADMIN' ? experience : {
-                ...experience,
-                skills: publicSkillReferences(experience.skills),
-            },
+            data: req.user?.role === 'ADMIN' ? experience : publicExperience(experience),
         });
     }
 

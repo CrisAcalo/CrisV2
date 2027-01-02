@@ -137,8 +137,23 @@ export class PrismaProjectRepository implements IProjectRepository {
     }
 
     async findById(id: string): Promise<Project | null> {
-        const row = await prisma.project.findFirst({ where: { id, deletedAt: null }, ...WITH_SKILLS });
-        return row ? mapProject(row) : null;
+        const row = await prisma.project.findFirst({
+            where: { id, deletedAt: null },
+            include: {
+                ...WITH_SKILLS.include,
+                experiences: {
+                    where: { experience: { deletedAt: null } },
+                    orderBy: { experience: { startDate: 'desc' } },
+                    select: {
+                        note: true,
+                        experience: { select: { id: true, role: true, company: true, startDate: true, endDate: true } },
+                    },
+                },
+            },
+        });
+        if (!row) return null;
+        const { experiences, ...project } = row;
+        return { ...mapProject(project), experiences: experiences.map(({ experience, note }) => ({ ...experience, note })) };
     }
 
     async create(data: ProjectWrite): Promise<Project> {

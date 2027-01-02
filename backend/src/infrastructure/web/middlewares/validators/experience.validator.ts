@@ -1,5 +1,11 @@
 import { z } from 'zod';
 
+const projectLinks = z.array(z.strictObject({
+    projectId: z.string().uuid().toLowerCase(),
+    note: z.string().trim().max(240).nullish(),
+})).refine(links => new Set(links.map(link => link.projectId)).size === links.length,
+    'Selecciona cada proyecto una sola vez').optional();
+
 // Helper to parse a date value (string or Date) into a comparable timestamp
 const toMs = (d: string | Date) => new Date(d).getTime();
 
@@ -23,6 +29,7 @@ export const createExperienceSchema = z.object({
         endDate: z.string().datetime().or(z.date()).optional().nullable(),
         description: z.string().optional().nullable(),
         isImportedFromLinkedIn: z.boolean().default(false),
+        projectLinks,
         skillIds: z.array(z.string().uuid()).optional(),
     }).superRefine(dateRefinement)
 });
@@ -35,6 +42,7 @@ export const updateExperienceSchema = z.object({
         endDate: z.string().datetime().or(z.date()).optional().nullable(),
         description: z.string().optional().nullable(),
         isImportedFromLinkedIn: z.boolean().optional(),
+        projectLinks,
         skillIds: z.array(z.string().uuid()).optional(),
     }).superRefine(dateRefinement),
     params: z.object({

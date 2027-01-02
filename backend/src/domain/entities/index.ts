@@ -42,6 +42,7 @@ export interface Project {
     isPublished: boolean;
     isFeatured: boolean;
     caseStudy?: ProjectCaseStudy | null;
+    experiences?: Array<Pick<Experience, 'id' | 'role' | 'company' | 'startDate' | 'endDate'> & { note: string | null }>;
     skills?: SkillRef[];
     createdAt?: Date;
     updatedAt?: Date;
@@ -56,6 +57,7 @@ export interface Experience {
     endDate?: Date | null;
     description?: string | null;
     isImportedFromLinkedIn: boolean;
+    projects?: Array<Pick<Project, 'id' | 'title' | 'status' | 'deletedAt'> & { note: string | null }>;
     skills?: SkillRef[];
     createdAt?: Date;
     updatedAt?: Date;

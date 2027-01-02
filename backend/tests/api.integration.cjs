@@ -120,6 +120,83 @@ test('public skills hide private skills and draft relations', async () => {
     assert.equal(publicSkill.projects[0].id, publishedId);
 });
 
+function writeHistory(path, data, method = 'PATCH') {
+    return request('/api/' + path, {
+        method, headers: { ...authenticate().headers, 'Content-Type': 'application/json' },
+        body: JSON.stringify(data),
+    });
+}
+
+test('experience links are atomic, optional and only visible for published active records', async t => {
+    const { apiWriteRateLimit } = require('../dist/infrastructure/web/middlewares/rateLimits');
+    t.after(() => apiWriteRateLimit.resetKey('127.0.0.1'));
+    t.after(() => prisma.experience.deleteMany({ where: { company: fixture } }));
+    const project = await prisma.project.create({ data: {
+        title: 'Linked ' + fixture, description: 'Example', status: 'PUBLISHED', isPublished: true,
+    } });
+    const projectId = project.id;
+    const link = { projectId, note: 'Public note' };
+    const payload = { role: 'Developer', company: fixture, startDate: '2023-01-01T00:00:00Z',
+        projectLinks: [link, { projectId: draftId, note: 'Private note' }] };
+    const created = await writeHistory('experiences', payload, 'POST');
+    assert.equal(created.status, 201);
+    const id = created.body.data.id;
+    const path = 'experiences/' + id;
+    const read = async () => (await request('/api/' + path)).body.data.projects;
+    const reverse = async () => (await request('/api/projects/' + projectId)).body.data.experiences;
+    assert.equal(created.body.data.projects.length, 2);
+    assert.deepEqual(await read(), [{ id: projectId, title: project.title, note: 'Public note' }]);
+    assert.deepEqual((await request('/api/experiences')).body.data.find(x => x.id === id).projects, await read());
+    assert.equal((await reverse())[0].id, id);
+    assert.equal((await reverse())[0].note, link.note);
+    assert.equal((await writeHistory(path, { role: 'Senior' })).body.data.projects.length, 2);
+    for (const projectLinks of [[link, link], [{ projectId, note: 'x'.repeat(241) }], [{ projectId: 'bad' }]]) {
+        assert.equal((await writeHistory(path, { projectLinks })).status, 400);
+    }
+    const bad = await writeHistory(path, { role: 'Changed', skillIds: [randomUUID()], projectLinks: [] });
+    assert.equal(bad.status, 409);
+    assert.equal((await reverse())[0].role, 'Senior');
+    assert.equal((await writeHistory(path, { projectLinks: [{ projectId: randomUUID() }] })).status, 409);
+    await prisma.project.update({ where: { id: projectId }, data: { deletedAt: new Date() } });
+    assert.deepEqual(await read(), []);
+    assert.equal((await writeHistory('experiences', payload, 'POST')).status, 409);
+    assert.equal((await writeHistory(path, { projectLinks: [link] })).status, 200);
+    await prisma.project.update({ where: { id: projectId }, data: { deletedAt: null } });
+    assert.equal((await read()).length, 1);
+    await prisma.experience.update({ where: { id }, data: { deletedAt: new Date() } });
+    assert.deepEqual(await reverse(), []);
+    await prisma.experience.update({ where: { id }, data: { deletedAt: null } });
+    const second = await writeHistory('experiences', { ...payload, role: 'Other' }, 'POST');
+    assert.equal(second.status, 201);
+    assert.equal((await reverse()).length, 2);
+    assert.deepEqual((await writeHistory(path, { projectLinks: [] })).body.data.projects, []);
+    assert.equal((await reverse()).length, 1);
+    await prisma.project.delete({ where: { id: projectId } });
+    assert.equal(await prisma.experienceProject.count({ where: { projectId } }), 0);
+    assert.equal(await prisma.experience.count({ where: { company: fixture } }), 2);
+});
+
+test('partial edits validate final periods and the database rejects inverted dates', async t => {
+    const { apiWriteRateLimit } = require('../dist/infrastructure/web/middlewares/rateLimits');
+    t.after(() => apiWriteRateLimit.resetKey('127.0.0.1'));
+    const period = { startDate: new Date('2024-02-01'), endDate: new Date('2024-05-01') };
+    const later = new Date('2025-01-01');
+    for (const [table, data] of [
+        ['experience', { role: 'Example', company: fixture }],
+        ['education', { degree: 'Example', institution: fixture }],
+    ]) {
+        const { id } = await prisma[table].create({ data: { ...period, ...data } });
+        t.after(() => prisma[table].delete({ where: { id } }));
+        const patch = body => writeHistory(table + 's/' + id, body);
+        assert.equal((await patch({ startDate: later })).status, 400);
+        assert.equal((await patch({ endDate: new Date('2023-01-01') })).status, 400);
+        await assert.rejects(prisma[table].update({ where: { id }, data: { startDate: later } }), /valid_period|P2004/);
+        assert.equal((await patch({ endDate: period.startDate })).status, 200);
+        assert.equal((await patch({ endDate: null })).status, 200);
+        assert.equal((await patch({ startDate: later })).status, 200);
+    }
+});
+
 function writeSkill(path, data, method = 'PATCH') {
     return request('/api/skills' + path, {
         method,
