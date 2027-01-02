@@ -4,52 +4,22 @@ import { LinkedInUseCase } from '../../application/use-cases/LinkedInUseCase';
 import { getApiErrorMessage } from '../utils/apiErrors';
 
 export const useSyncLinkedIn = () => {
-    const queryClient = useQueryClient();
-
-    const syncExperiences = useMutation({
-        mutationFn: () => LinkedInUseCase.syncExperiences(),
-        onSuccess: (response) => {
-            queryClient.invalidateQueries({ queryKey: ['experiences'] });
-            if (response.data.count > 0) {
-                toast.success(response.data.message);
-            } else {
-                toast.warning(response.data.message);
+    const client = useQueryClient();
+    const preview = useMutation({
+        mutationFn: LinkedInUseCase.preview,
+        retry: false,
+        onError: error => toast.error(getApiErrorMessage(error, 'No se pudo consultar LinkedIn.')),
+    });
+    const confirm = useMutation({
+        mutationFn: LinkedInUseCase.confirm,
+        retry: false,
+        onSuccess: ({ created, linked }, { section }) => {
+            for (const key of [section, 'skills', 'skill']) {
+                void client.invalidateQueries({ queryKey: [key] });
             }
+            toast.success(`Importación completada. Registros nuevos: ${created}. Vinculados: ${linked}.`);
         },
-        onError: (error) => {
-            toast.error(getApiErrorMessage(error, 'Error al sincronizar Experiencias (Revisa tu URN o Tokens).'));
-        }
     });
 
-    const syncEducations = useMutation({
-        mutationFn: () => LinkedInUseCase.syncEducations(),
-        onSuccess: (response) => {
-            queryClient.invalidateQueries({ queryKey: ['educations'] });
-            if (response.data.count > 0) {
-                toast.success(response.data.message);
-            } else {
-                toast.warning(response.data.message);
-            }
-        },
-        onError: (error) => {
-            toast.error(getApiErrorMessage(error, 'Error al sincronizar Educación (Revisa tu URN o Tokens).'));
-        }
-    });
-
-    const syncCertificates = useMutation({
-        mutationFn: () => LinkedInUseCase.syncCertificates(),
-        onSuccess: (response) => {
-            queryClient.invalidateQueries({ queryKey: ['certificates'] });
-            if (response.data.count > 0) {
-                toast.success(response.data.message);
-            } else {
-                toast.warning(response.data.message);
-            }
-        },
-        onError: (error) => {
-            toast.error(getApiErrorMessage(error, 'Error al sincronizar Certificados (Revisa tu URN o Tokens).'));
-        }
-    });
-
-    return { syncExperiences, syncEducations, syncCertificates };
+    return { preview, confirm };
 };

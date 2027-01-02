@@ -11,15 +11,15 @@ interface SingleResponse<T> {
     data: T;
 }
 
-export type CreateSkillDTO = {
+export type CreateSkillDTO = SkillRelations & {
     name: string;
     isFromLinkedIn?: boolean;
     isPublic?: boolean;
 };
 
-export type UpdateSkillDTO = Partial<Pick<Skill, 'name' | 'isFromLinkedIn' | 'isPublic'>>;
+export type UpdateSkillDTO = Partial<CreateSkillDTO>;
 
-export type UpdateSkillRelationsDTO = {
+type SkillRelations = {
     projectIds?: string[];
     experienceIds?: string[];
     educationIds?: string[];
@@ -45,11 +45,6 @@ export class SkillUseCase {
 
     static async updateSkill(id: string, skill: UpdateSkillDTO): Promise<SingleResponse<Skill>> {
         const { data } = await axiosClient.patch<SingleResponse<Skill>>(`/skills/${id}`, skill);
-        return data;
-    }
-
-    static async updateRelations(id: string, relations: UpdateSkillRelationsDTO): Promise<SingleResponse<Skill>> {
-        const { data } = await axiosClient.patch<SingleResponse<Skill>>(`/skills/${id}/relations`, relations);
         return data;
     }
 

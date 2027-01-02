@@ -22,6 +22,11 @@ test('gateway checks the origin and revokes a server session on bodyless logout'
     assert.equal(anonymous.status, 401);
     assert.match(anonymous.headers.get('cache-control'), /no-store/);
 
+    const preview = await call('admin/linkedin/preview/experiences', { method: 'POST', headers: browser });
+    assert.equal(preview.status, 401);
+    const invalidSection = await call('admin/linkedin/preview/projects', { method: 'POST', headers: browser });
+    assert.equal(invalidSection.status, 404);
+
     const foreign = await call('auth/login', {
         method: 'POST',
         headers: { ...loginHeaders, Origin: 'https://foreign.example.test' },

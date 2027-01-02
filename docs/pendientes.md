@@ -1,18 +1,90 @@
 # Pendientes de CrisV2
 
-Esta lista distingue los controles implementados en el repositorio de las verificaciones y decisiones pendientes en los servicios de producción.
+El [informe del 1 de enero de 2027](revision-2027-01-01.md) contiene las mediciones, las reproducciones y las referencias al código original. Esta lista recoge el estado actual. Una casilla marcada indica que el cambio se verificó en desarrollo. Las verificaciones de producción se registran por separado.
+
+## Seguimiento de la revisión
+
+### 1. Integridad de datos y seguridad
+
+- [x] **01. Guardar tecnologías y vínculos en una sola transacción.** Validar las listas, conservar los grupos omitidos, permitir vaciarlos explícitamente y revertir la escritura completa ante una referencia inválida. Ver [contrato y pruebas](#guardado-de-tecnologías).
+- [x] **02. Proteger la carga de proyectos.** Registrar claves estables, previsualizar cambios, crear solo faltantes y confirmar las escrituras juntas. Se verificaron renombrados, ediciones, visibilidad, papelera y bajas definitivas. Ver [carga de proyectos](#carga-de-proyectos).
+- [x] **03. Preservar la trayectoria importada.** Se revisan y confirman filas concretas. Se conservan ediciones y bajas. Las pruebas simulan el contrato, la paginación y el agotamiento de cuota. Ver [alcance y comprobación con el proveedor](#importación-de-linkedin).
+- [x] **04. Recuperar el CI.** Se separaron las auditorías, se incorporó ESLint y se comprobó el flujo con instalación limpia en Node.js 22. Ver [integración continua](#integración-continua).
+- [ ] **05. Verificar controles de producción.** Completar los seis pasos de [antes de publicar](#antes-de-publicar). Probar en un entorno de ensayo qué sucede si falta cada clave de Turnstile por separado. Registrar el resultado sin incluir secretos.
+
+### 2. API, panel y operación
+
+- [ ] **06. Validar periodos de experiencia y educación.** Comparar el estado final en PATCH y añadir restricciones de base de datos. Probar ediciones de una sola fecha y fin abierto.
+- [ ] **07. Sincronizar las cachés del panel.** El punto 01 invalida las consultas afectadas al crear o editar tecnologías. Falta el sentido inverso desde proyectos, educación y experiencia, además de la papelera. El punto 03 ya actualiza las consultas de la sección importada y las tecnologías. Probar la edición consecutiva desde ambas pantallas sin recargar.
+- [ ] **08. Evitar envíos de contacto duplicados.** El cliente ya limita la espera a 15 segundos. Añadir una clave persistente por envío y probar reintentos simultáneos y pérdida de la respuesta. Debe guardarse un mensaje y emitirse como máximo un aviso.
+- [ ] **09. Reducir los datos de la bandeja.** Consultar totales y cuatro encabezados, paginar, filtrar no leídos y pedir el cuerpo al abrir. Definir retención de mensajes y papelera.
+- [ ] **10. Alinear los límites del editor de proyectos.** Mostrar el tamaño UTF-8 antes de enviar, evitar la repetición de URL y probar ambos lados del límite de 16 KiB en formulario, gateway y API.
+- [ ] **11. Mantener la portada disponible.** Acotar consultas, decidir qué secciones admiten fallos parciales y probar el build inicial y la revalidación sin perder contenido válido.
+- [ ] **12. Comprobar disponibilidad y caché.** Separar proceso activo de base disponible, devolver 503 cuando corresponda y verificar `no-store` en errores y respuestas 429.
+- [ ] **13. Mejorar la operación.** Centralizar registros con retención definida, alertar por fallos de acceso, cuotas y revalidación, y ensayar restauraciones periódicas de Neon.
+- [ ] **14. Revisar cabeceras.** Medir compatibilidad con Next.js, tema, Turnstile y caché antes de endurecer la CSP de scripts. Comprobar las cabeceras efectivas en Netlify.
+
+### 3. Rendimiento y experiencia del portafolio
+
+- [ ] **15. Diferenciar portada y catálogo.** Probar un principal y tres destacados entre los 14 proyectos. Comparar LCP, interacción y fluidez en móvil, incluido el coste de los efectos de fondo. Conservar la galería de 86 capturas.
+- [ ] **16. Aclarar la selección editorial.** Resolver el caso sin destacados y reflejarlo en el panel. Comprobar que los enlaces del catálogo llevan a secciones existentes con datos parciales.
+- [ ] **17. Mejorar la accesibilidad.** Completar la navegación de miniaturas, foco y semántica. Añadir controles para reordenar sin arrastrar. Verificar teclado y pantalla táctil.
+- [ ] **18. Aclarar la privacidad de las capturas.** Indicar que ocultar cambia la presentación. Retirar del directorio público cualquier archivo que requiera control de acceso y comprobarlo por URL directa.
+- [ ] **19. Facilitar el descubrimiento de proyectos.** Generar sitemap de fichas publicadas, comprobar la retirada de bajas y las vistas previas sociales. Mostrar el enlace al caso de estudio en la cuadrícula cuando corresponda y recomendar otro proyecto al final de la ficha.
+
+### 4. Mantenimiento y cobertura
+
+- [ ] **20. Unificar lógica compartida.** Extraer el comportamiento común de las galerías, centralizar la conversión de estados de proyecto y actualizar los datos de ejemplo que solo usan indicadores anteriores.
+- [ ] **21. Automatizar recorridos de navegador en CI.** Incluir publicación, ocultación, restauración, edición de vínculos, navegación por teclado y contacto con proveedores simulados.
+- [ ] **22. Actualizar guías.** Revisar la dependencia de Zustand y su mención en el frontend. Ya se corrigieron el inventario de migraciones del backend, el recuento de capturas y el tiempo límite del cliente.
+
+## Verificación de producción del 1 de enero de 2027
+
+Tras ensayar en una rama temporal de Neon y crear un respaldo, se aplicaron las dos migraciones de seguimiento de importaciones. El historial de producción quedó al día con 13 migraciones. Se vincularon los 14 proyectos originales. La comparación de proyectos y relaciones antes y después de vincular no mostró cambios. Una segunda vista previa conservó los 14. No se ejecutó el seed ni se importaron datos de LinkedIn.
+
+Se verificó la revisión `9c4eb5955d08` en Render antes de publicar el panel. La API respondió correctamente y devolvió 11 proyectos públicos, todos con tecnologías asociadas.
+
+## Importación de LinkedIn
+
+La [guía del backend](../backend/README.md#importación-de-linkedin) detalla las opciones y el contrato. La vista previa muestra las filas descartadas, las vinculaciones sugeridas y la cuota restante si el proveedor la informa. Una nueva consulta reemplaza la vista previa anterior de la sesión. Al confirmar se usan los datos ya consultados.
+
+- Las [pruebas de LinkedIn](../backend/tests/linkedin.integration.cjs) verifican las tres secciones con PostgreSQL, un proveedor simulado y sesiones independientes. Cubren duplicados, fechas inválidas, vinculación con registros archivados, identificadores estables, bajas definitivas, cambios de perfil, expiración y reversión de importaciones simultáneas.
+- **Pendiente con el proveedor real.** Comprobar la clave vigente y la cuota del plan antes de la primera consulta. Revisar el formato de fechas, los identificadores, la paginación y los avisos. Si el proveedor cambia la identidad de una fila ya vinculada, omitirla para evitar duplicados. No publicar registros como prueba.
+
+## Integración continua
+
+El [workflow](../.github/workflows/security.yml) ejecuta una auditoría por proyecto y el trabajo de compilación y pruebas de forma independiente. Se actualizaron `js-yaml` en ambos proyectos y `@isaacs/nonrecursive-glob-match` en el backend. La excepción de ESLint para `require` se limita a pruebas CommonJS.
+
+En una instalación limpia con Node.js 22.24.0 se verificaron TypeScript, ESLint, los builds y 42 pruebas locales. Pasaron 22 de API, 8 de seguridad, 6 de carga de proyectos, 5 de LinkedIn y 1 del gateway. El escenario de reversión de LinkedIn se trasladó de la suite de API a la de importación. Las dos auditorías pasaron el umbral alto. Quedan dos avisos de menor gravedad en el backend que conviene revisar en la próxima actualización de dependencias.
+
+## Carga de proyectos
+
+**Verificación local del 1 de enero de 2027.** Se aplicaron las 12 migraciones desde cero y se ensayó la actualización sobre una base con los 14 proyectos de la carga anterior. La primera ejecución vinculó los 14 sin crear proyectos. La segunda los conservó sin cambios. Pasaron las seis [pruebas de carga](../backend/tests/population.integration.cjs), las 23 de integración de la API y las ocho de seguridad.
+
+**En instalaciones nuevas.** Aplicar `20270101000000_track_portfolio_imports`, regenerar Prisma Client y revisar la [vista previa de la carga](plan-poblacion-proyectos.md#3-carga-segura-de-proyectos). Por defecto, los nuevos proyectos se crean en borrador y las tecnologías nuevas quedan ocultas. Las publicaciones y restauraciones de registros existentes se gestionan en el panel.
+
+## Guardado de tecnologías
+
+**Verificación local del 1 de enero de 2027.** Pasaron 23 pruebas de integración (cinco nuevas), ocho de seguridad y una del gateway. También pasaron la compilación del backend, el build de producción del frontend y ESLint sobre los archivos modificados del frontend. La prueba del gateway cubre la sesión. El recorrido visual del formulario queda en el punto 21.
+
+El panel envía una petición por guardado. Primero se debe desplegar el backend que admite los vínculos en `POST /api/skills` y `PATCH /api/skills/:id`. La versión anterior descartaba esos campos. Se conserva `PATCH /api/skills/:id/relations` para clientes que envían únicamente vínculos. No hace falta migrar la base de datos.
+
+- `projectIds`, `experienceIds` y `educationIds` son listas de UUID. Omitir una lista conserva el grupo. Enviar `[]` lo vacía. Los identificadores repetidos cuentan una vez.
+- La ruta exclusiva de relaciones exige al menos un grupo y rechaza campos ajenos. Un formato inválido da 400. Una tecnología inexistente o en la papelera da 404.
+- Una referencia nueva a un registro eliminado o archivado devuelve 409 con `SKILL_RELATION_CONFLICT`. Se conservan los vínculos ya existentes con registros archivados si siguen seleccionados. Un fallo revierte también los campos de la tecnología.
+- Las [pruebas de integración](../backend/tests/api.integration.cjs) cubren reversiones, altas, ediciones parciales, vaciado, duplicados, papelera y validación. Para repetirlas, usar exclusivamente una base PostgreSQL local aislada con las migraciones aplicadas, `CONFIRM_LOCAL_DB_TESTS=yes` y `npm run test:integration --prefix backend`.
 
 ## Seguridad implementada
 
 | Área | Control |
 | --- | --- |
-| Dependencias y CI | Lockfiles actualizados para resolver los avisos del auditor de npm. El workflow `security.yml` audita ambos proyectos, prueba la API con PostgreSQL aislado y verifica el flujo de sesión del gateway en un build de producción. |
+| Dependencias y CI | El workflow `security.yml` audita ambos proyectos, prueba la API con PostgreSQL aislado y verifica el flujo de sesión del gateway en un build de producción. |
 | Sesión | El dashboard usa un gateway Next.js del mismo origen. Guarda la sesión en una cookie `HttpOnly` y `SameSite=Strict`, con `Secure` en producción. PostgreSQL guarda la huella del token opaco, registra el vencimiento y permite revocarlo al cerrar sesión o cambiar la cuenta. |
 | Login | Límite por IP y cuenta, segundo factor TOTP opcional por administrador, y errores que omiten credenciales. Los JWT anteriores dejan de autenticar. |
 | Peticiones privadas | El gateway permite las operaciones del dashboard y verifica origen y cabecera propia para escrituras. Las respuestas privadas llevan `no-store`. El formulario público usa un cliente aparte. |
 | Visibilidad | Experiencia y Educación excluyen las tecnologías ocultas o eliminadas en sus respuestas públicas. Las escrituras del dashboard invalidan los datos públicos y las rutas afectadas de Next.js. |
 | Exposición de la API | CORS con orígenes explícitos, documentación de la API restringida en producción, cabeceras defensivas y registros estructurados de accesos y escrituras administrativas. |
-| Integraciones | Los avisos de contacto tienen un presupuesto diario persistido; el mensaje se guarda aunque no salga el aviso. Una respuesta válida vacía de LinkedIn conserva los registros importados. |
+| Integraciones | Los avisos de contacto tienen un presupuesto diario persistido; el mensaje se guarda aunque no salga el aviso. La importación de LinkedIn requiere una vista previa y confirmación explícita. |
 | Anti-DDoS y anti-bots | Límites escalonados por IP (`120/min` global en `/api`, `60/15m` escrituras, `3/5m` ráfaga y `5/h` en contacto), honeypot silencioso, Cloudflare Turnstile (`action: contact` + `siteverify` fail-closed), caché pública `GET` (`60s` + `SWR 300s`), timeout en cliente (`15s`) y timeouts HTTP anti-Slowloris en Node. |
 
 ## Antes de publicar
@@ -23,15 +95,3 @@ Esta lista distingue los controles implementados en el repositorio de las verifi
 4. **Comprobar la sesión en el dominio público.** Probar inicio y cierre de sesión, refresco del dashboard y acceso a rutas protegidas después del cierre. Verificar que la cookie tenga `Secure`, `HttpOnly`, `SameSite=Strict` y `Path=/`. El gateway descarta las cabeceras de IP que envía el navegador. Render puede contabilizar el límite de inicios de sesión por IP sobre la IP de salida de Netlify. El límite por cuenta sigue siendo aplicable. Verificar `TRUST_PROXY_HOPS` con la ruta real de tráfico antes de modificarlo.
 5. **Activar MFA.** En Render, configurar `ADMIN_MFA_SECRETS` como mapa JSON privado de correo a secreto TOTP en Base32. Registrar cada secreto directamente en la aplicación de autenticación. Con `ADMIN_MFA_REQUIRED=false`, probar un acceso con el código de cada cuenta administrativa configurada. Después activar `ADMIN_MFA_REQUIRED=true`. Mantener acceso al panel de Render para recuperar una cuenta si se pierde su autenticador.
 6. **Probar publicación y contacto.** Ocultar una tecnología y despublicar un proyecto desde el dashboard. Verificar la portada, la ficha y los endpoints públicos en una ventana privada. Enviar un único contacto de prueba con un destinatario controlado y comprobar el mensaje en la bandeja y el aviso en Resend. Confirmar que las rutas privadas llevan `no-store` y que la documentación de API queda fuera del despliegue público.
-
-## Próximas mejoras
-
-| Prioridad | Área | Qué falta |
-| --- | --- | --- |
-| Alta | Seguridad operativa | Centralizar los registros con una retención definida. Configurar alertas para errores de login, saturación de cupos y fallos de revalidación. Probar restauraciones de Neon de forma periódica. |
-| Alta | LinkedIn | Mostrar la vista previa a partir de una sola consulta al proveedor. Reconciliar por ID externo para conservar las ediciones y la papelera. Validar el contrato y las cuotas en una rama de prueba. |
-| Media | Privacidad y bandeja | Definir retención para mensajes y papelera. Consultar los totales y resúmenes con paginación; cargar el cuerpo solo al abrir cada mensaje. Añadir filtro de no leídos. |
-| Media | Contacto | Añadir tiempo límite del cliente y una clave de idempotencia persistida para que reintentar tras una interrupción mantenga un solo mensaje y aviso. |
-| Media | Cabeceras y despliegue | Reforzar la política de scripts CSP tras medir la compatibilidad con Next.js, el tema y la caché. Verificar las cabeceras efectivas en Netlify y las pruebas de navegador dentro de CI. |
-| Media | Portafolio | Mostrar «Leer caso de estudio» si hay contenido editorial, recomendar otro proyecto al final de cada ficha y generar un sitemap de URLs publicadas. *(Galería multi-imagen con visibilidad configurable por captura en Admin, lightbox, marco adaptable móvil, aviso de datos ficticios, 78 capturas WebP y carga inicial de 14 proyectos ya implementados).* |
-| Baja | Rendimiento | Medir el coste de los efectos en un móvil real. Si hay caídas de fluidez, reducir el trabajo por movimiento del puntero y pausar el fondo cuando no esté visible, conservando su aspecto. |

@@ -1,8 +1,13 @@
 import { isAxiosError } from 'axios';
 
 interface ApiErrorBody {
+  code?: string;
   message?: string;
   errors?: Array<{ path: string; message: string }>;
+}
+
+export function getApiErrorCode(error: unknown): string | undefined {
+  if (isAxiosError<ApiErrorBody>(error)) return error.response?.data?.code;
 }
 
 export function getApiErrorMessage(error: unknown, fallback: string): string {

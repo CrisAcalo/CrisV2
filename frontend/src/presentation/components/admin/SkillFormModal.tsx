@@ -7,11 +7,11 @@ import { z } from 'zod';
 import { toast } from 'sonner';
 import { Check } from 'lucide-react';
 import { Modal } from '../common/Modal';
-import { useCreateSkill, useUpdateSkill, useUpdateSkillRelations } from '../../hooks/useSkills';
+import { useCreateSkill, useUpdateSkill } from '../../hooks/useSkills';
 import { useProjects } from '../../hooks/useProjects';
 import { useExperiences, useEducations } from '../../hooks/useHistory';
 import type { Skill } from '../../../domain/entities';
-import { getApiErrorMessage, getApiStatus } from '../../utils/apiErrors';
+import { getApiErrorCode, getApiErrorMessage, getApiStatus } from '../../utils/apiErrors';
 import { AdminFormActions, AdminInput } from './AdminFormFields';
 import { showFormError } from './adminFormValidation';
 import styles from './AdminDialog.module.css';
@@ -89,34 +89,44 @@ export function SkillFormModal({ isOpen, onClose, skillToEdit }: Props) {
   return <SkillForm key={skillToEdit?.id ?? 'new'} isOpen={isOpen} onClose={onClose} skillToEdit={skillToEdit} />;
 }
 
+function selectionChanged(ids: string[], previous: { id: string }[] = []) {
+  const selected = new Set(ids);
+  return selected.size !== previous.length || previous.some(({ id }) => !selected.has(id));
+}
+
 function SkillForm({ isOpen, onClose, skillToEdit }: Props) {
   const create = useCreateSkill();
   const update = useUpdateSkill();
-  const updateRelations = useUpdateSkillRelations();
   const projects = useProjects();
   const experiences = useExperiences();
   const educations = useEducations();
   const [projectIds, setProjectIds] = useState(() => skillToEdit?.projects?.map((item) => item.id) ?? []);
   const [experienceIds, setExperienceIds] = useState(() => skillToEdit?.experiences?.map((item) => item.id) ?? []);
   const [educationIds, setEducationIds] = useState(() => skillToEdit?.educations?.map((item) => item.id) ?? []);
-  const [savedId, setSavedId] = useState(skillToEdit?.id);
   const { register, handleSubmit, setError, formState: { errors, isSubmitting } } = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: { name: skillToEdit?.name ?? '', isPublic: skillToEdit?.isPublic ?? true },
   });
 
   async function submit(values: Values) {
-    let id = savedId;
+    const relations = {
+      ...(selectionChanged(projectIds, skillToEdit?.projects) && { projectIds }),
+      ...(selectionChanged(experienceIds, skillToEdit?.experiences) && { experienceIds }),
+      ...(selectionChanged(educationIds, skillToEdit?.educations) && { educationIds }),
+    };
     try {
-      if (id) {
-        await update.mutateAsync({ id, data: values });
+      if (skillToEdit) {
+        const data = {
+          ...relations,
+          ...(values.name !== skillToEdit.name && { name: values.name }),
+          ...(values.isPublic !== skillToEdit.isPublic && { isPublic: values.isPublic }),
+        };
+        if (Object.keys(data).length) await update.mutateAsync({ id: skillToEdit.id, data });
       } else {
-        const { data } = await create.mutateAsync(values);
-        id = data.id;
-        setSavedId(id);
+        await create.mutateAsync({ ...values, ...relations });
       }
     } catch (error) {
-      if (getApiStatus(error) === 409) {
+      if (getApiStatus(error) === 409 && getApiErrorCode(error) !== 'SKILL_RELATION_CONFLICT') {
         setError('name', { message: getApiErrorMessage(error, 'Ya existe una tecnología con ese nombre.') });
       } else {
         showFormError(error, schema.shape, setError, 'No se pudo guardar la tecnología.');
@@ -124,22 +134,12 @@ function SkillForm({ isOpen, onClose, skillToEdit }: Props) {
       return;
     }
 
-    const relations = { projectIds, experienceIds, educationIds };
-    if (id && (skillToEdit || Object.values(relations).some((list) => list.length))) {
-      try {
-        await updateRelations.mutateAsync({ id, data: relations });
-      } catch {
-        setError('root.server', { message: 'La tecnología se guardó, pero sus vínculos siguen pendientes. Guarda los cambios para reintentar.' });
-        return;
-      }
-    }
-
     toast.success(skillToEdit ? 'Tecnología actualizada' : 'Tecnología creada');
     onClose();
   }
 
   return (
-    <Modal isOpen={isOpen} onClose={onClose} busy={isSubmitting} title={savedId ? 'Editar tecnología' : 'Nueva tecnología'} size="lg">
+    <Modal isOpen={isOpen} onClose={onClose} busy={isSubmitting} title={skillToEdit ? 'Editar tecnología' : 'Nueva tecnología'} size="lg">
       <form noValidate className={styles.form} onSubmit={handleSubmit(submit)}>
         <fieldset className={styles.fieldset} disabled={isSubmitting}>
           <AdminInput label="Nombre" required autofocus maxLength={100} {...register('name')} error={errors.name?.message} />
@@ -161,7 +161,7 @@ function SkillForm({ isOpen, onClose, skillToEdit }: Props) {
             onRetry={() => void educations.refetch()} />
         </fieldset>
         {errors.root?.server?.message && <p role="alert" className={styles.notice}>{errors.root.server.message}</p>}
-        <AdminFormActions busy={isSubmitting} onClose={onClose} submitLabel={savedId ? 'Guardar cambios' : 'Crear tecnología'} />
+        <AdminFormActions busy={isSubmitting} onClose={onClose} submitLabel={skillToEdit ? 'Guardar cambios' : 'Crear tecnología'} />
       </form>
     </Modal>
   );

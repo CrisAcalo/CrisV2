@@ -1,5 +1,15 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { SkillUseCase, CreateSkillDTO, UpdateSkillDTO, UpdateSkillRelationsDTO } from '../../application/use-cases/SkillUseCase';
+import { useQuery, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query';
+import { SkillUseCase, CreateSkillDTO, UpdateSkillDTO } from '../../application/use-cases/SkillUseCase';
+import { getApiErrorCode } from '../utils/apiErrors';
+
+function invalidateSkillQueries(client: QueryClient, data: UpdateSkillDTO) {
+    const keys = ['skills', 'skill'];
+    const changesLabels = data.name !== undefined || data.isPublic !== undefined;
+    if (changesLabels || data.projectIds) keys.push('projects', 'project');
+    if (changesLabels || data.experienceIds) keys.push('experiences');
+    if (changesLabels || data.educationIds) keys.push('educations');
+    return Promise.all(keys.map(key => client.invalidateQueries({ queryKey: [key] })));
+}
 
 export const useSkills = (includeDeleted = false) => {
     return useQuery({
@@ -20,8 +30,10 @@ export const useCreateSkill = () => {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: (skill: CreateSkillDTO) => SkillUseCase.createSkill(skill),
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['skills'] });
+        onSettled: (_, error, data) => {
+            if (!error || getApiErrorCode(error) === 'SKILL_RELATION_CONFLICT') {
+                return invalidateSkillQueries(queryClient, data);
+            }
         },
     });
 };
@@ -31,20 +43,10 @@ export const useUpdateSkill = () => {
     return useMutation({
         mutationFn: ({ id, data }: { id: string; data: UpdateSkillDTO }) =>
             SkillUseCase.updateSkill(id, data),
-        onSuccess: (_, variables) => {
-            queryClient.invalidateQueries({ queryKey: ['skills'] });
-            queryClient.invalidateQueries({ queryKey: ['skill', variables.id] });
-        },
-    });
-};
-
-export const useUpdateSkillRelations = () => {
-    const queryClient = useQueryClient();
-    return useMutation({
-        mutationFn: ({ id, data }: { id: string; data: UpdateSkillRelationsDTO }) =>
-            SkillUseCase.updateRelations(id, data),
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['skills'] });
+        onSettled: (_, error, { data }) => {
+            if (!error || getApiErrorCode(error) === 'SKILL_RELATION_CONFLICT') {
+                return invalidateSkillQueries(queryClient, data);
+            }
         },
     });
 };

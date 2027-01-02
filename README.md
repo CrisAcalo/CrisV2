@@ -17,6 +17,7 @@ También puedes ejecutar `node scripts/dev.mjs` directamente. El frontend usa We
 
 La primera vez, ejecuta `npm ci --prefix backend` y `npm ci --prefix frontend`. Configura `backend/.env` y aplica las migraciones a la base local siguiendo la [guía del backend](backend/README.md#iniciar-el-proyecto-localmente-). El arranque diario conserva los datos existentes.
 
-- [Pendientes de seguridad, operación y producto](docs/pendientes.md)
+- [Seguimiento de mejoras y verificaciones de producción](docs/pendientes.md)
+- [Revisión del proyecto del 1 de enero de 2027](docs/revision-2027-01-01.md)
 - [Plan de población de proyectos y galería de capturas](docs/plan-poblacion-proyectos.md)
 - [Configuración y despliegue del backend](backend/README.md)

@@ -3,6 +3,7 @@
 import { useState, type FormEvent } from 'react';
 import { Linkedin, RefreshCw, Save } from 'lucide-react';
 import { toast } from 'sonner';
+import { LinkedInPreviewDialog } from '../../../presentation/components/admin/LinkedInPreviewDialog';
 import { AdminAction } from '../../../presentation/components/admin/AdminAction';
 import { AdminPageHeader } from '../../../presentation/components/admin/AdminPageHeader';
 import { AdminState } from '../../../presentation/components/admin/AdminState';
@@ -13,17 +14,17 @@ import { getApiErrorMessage } from '../../../presentation/utils/apiErrors';
 export default function AdminSettingsPage() {
   const settings = useSettings();
   const updateSettings = useUpdateSettings();
-  const { syncExperiences, syncEducations, syncCertificates } = useSyncLinkedIn();
+  const { preview, confirm } = useSyncLinkedIn();
   const [draft, setDraft] = useState<string | null>(null);
   const savedUrn = settings.data?.data?.linkedInUrn?.trim() ?? '';
   const urn = draft ?? savedUrn;
   const changed = urn.trim() !== savedUrn;
   const imports = [
-    { label: 'Experiencia', action: 'Sincronizar experiencia', mutation: syncExperiences },
-    { label: 'Educación', action: 'Sincronizar educación', mutation: syncEducations },
-    { label: 'Certificados', action: 'Sincronizar certificados', mutation: syncCertificates },
-  ];
-  const syncing = imports.some(({ mutation }) => mutation.isPending);
+    { label: 'Experiencia', section: 'experiences' },
+    { label: 'Educación', section: 'educations' },
+    { label: 'Certificados', section: 'certificates' },
+  ] as const;
+  const syncing = preview.isPending || confirm.isPending;
   const syncDisabled = !savedUrn || changed || updateSettings.isPending || syncing;
 
   async function save(event: FormEvent<HTMLFormElement>) {
@@ -88,30 +89,39 @@ export default function AdminSettingsPage() {
             </div>
             <div className="admin-section-body">
               <p className="admin-section-note">
-                Al sincronizar una sección se reemplazan sus registros importados anteriormente. Los registros creados a mano se conservan.
+                Cada consulta consume cuota del proveedor. Revisa los resultados antes de publicar. Tus ediciones y la papelera se conservan.
               </p>
               {(changed || !savedUrn) && (
                 <p className="admin-settings-help" role="status">Guarda el identificador del perfil para habilitar la sincronización.</p>
               )}
               <ul className="admin-sync-list">
-                {imports.map(({ label, action, mutation }) => (
+                {imports.map(({ label, section }) => (
                   <li className="admin-sync-row" key={label}>
-                    <div>
-                      <h3>{label}</h3>
-                      {mutation.isSuccess && <p className="admin-sync-result" role="status">{mutation.data.data.message}</p>}
-                    </div>
+                    <h3>{label}</h3>
                     <AdminAction
-                      aria-label={action}
+                      aria-label={`Revisar ${label.toLowerCase()}`}
                       icon={<RefreshCw size={17} aria-hidden="true" />}
                       disabled={syncDisabled}
-                      pending={mutation.isPending}
-                      onClick={() => { if (!syncDisabled) mutation.mutate(); }}
+                      pending={preview.isPending && preview.variables === section}
+                      onClick={() => { if (!syncDisabled) preview.mutate(section); }}
                     >
-                      {mutation.isPending ? 'Sincronizando…' : 'Sincronizar'}
+                      {preview.isPending && preview.variables === section ? 'Consultando…' : 'Revisar'}
                     </AdminAction>
                   </li>
                 ))}
               </ul>
+              {preview.isSuccess && (
+                <LinkedInPreviewDialog
+                  preview={preview.data}
+                  label={imports.find(item => item.section === preview.variables)!.label}
+                  pending={confirm.isPending}
+                  error={confirm.error}
+                  onClose={() => { preview.reset(); confirm.reset(); }}
+                  onConfirm={selections => confirm.mutate({
+                    section: preview.variables, previewId: preview.data.previewId, selections,
+                  }, { onSuccess: () => preview.reset() })}
+                />
+              )}
             </div>
           </section>
         </div>

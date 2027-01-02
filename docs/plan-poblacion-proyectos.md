@@ -63,21 +63,50 @@ Este documento registra el alcance aprobado de proyectos para poblar **CrisV2**,
 
 ---
 
-## 3. Script Idempotente de Población y Verificación
+## 3. Carga segura de proyectos
 
-El script [`backend/scripts/populate-portfolio-projects.ts`](../backend/scripts/populate-portfolio-projects.ts) permite validar y aplicar de forma idempotente los 14 proyectos (y sus tecnologías públicas asociadas vía `ProjectSkill`) sin eliminar `User`, `Experience`, `Education`, `Certificate`, `Message` ni ocultar/exponer habilidades importadas de LinkedIn:
+El [script de carga](../backend/scripts/populate-portfolio-projects.ts) crea solo los proyectos que faltan. Las ediciones, publicaciones y restauraciones de proyectos existentes se gestionan desde el panel. Todas las escrituras de una ejecución se confirman juntas. Si falla una, se revierte la carga completa.
+
+### Preparación y vista previa
+
+Ejecuta los comandos desde `backend/`. La validación local de los 14 proyectos y 86 capturas funciona sin conexión a PostgreSQL.
 
 ```bash
-# Desde backend/
-# 1) Validación en seco (verifica esquemas Zod y existencia de los 86 .webp en disco)
-npm run projects:populate
-
-# 2) Aplicación idempotente sobre DATABASE_URL (local o Neon)
-npm run projects:populate -- --apply
-
-# 3) Solo en local si existen proyectos placeholder "Demo · ..."
-npm run projects:populate -- --apply --remove-demo
+npm run projects:populate -- --validate-only
 ```
+
+Para consultar la base, selecciona el destino en `DATABASE_URL`, aplica las migraciones según la [guía de despliegue](../backend/README.md#migración-de-neon-producción) y regenera el cliente con `npx prisma generate`. La [migración de importaciones](../backend/prisma/migrations/20270101000000_track_portfolio_imports/migration.sql) crea una tabla vacía. Vincular los registros anteriores es parte de la primera carga.
+
+```bash
+npm run projects:populate -- --dry-run
+npm run projects:populate -- --apply
+```
+
+Sin opciones, el comando consulta la vista previa si hay conexión configurada y valida solo los archivos si falta `DATABASE_URL`. Con `--dry-run` la conexión es obligatoria. Revisa el host y las acciones antes de aplicar. El script calcula de nuevo el plan dentro de la transacción para usar el estado actual.
+
+| Campo del plan | Efecto al aplicar |
+| --- | --- |
+| `link` | Registra el identificador estable del catálogo junto al UUID de un proyecto anterior. Conserva todos sus campos y vínculos. |
+| `keep` | Respeta los proyectos ya registrados, incluidos borradores y papelera. |
+| `removed` | Omite proyectos borrados definitivamente después de registrarlos. Se conserva la clave con UUID nulo. |
+| `create` | Crea los faltantes con el estado indicado. El predeterminado es `DRAFT`. |
+| `createSkills` | Crea solo tecnologías necesarias para los proyectos nuevos. Por defecto quedan ocultas. |
+| `keepHiddenSkills` y `skipArchivedSkills` | Las ocultas se vinculan sin hacerlas públicas. Las archivadas se omiten. Se respeta también la visibilidad de las importadas desde LinkedIn. |
+| `archiveDemos` | Lista los UUID que pasarían a la papelera con la opción local de limpieza. |
+
+**Primera carga sobre datos anteriores.** Si ya existen los 14 proyectos originales, la vista previa debería mostrar 14 vínculos y cero altas. El script busca por fecha exacta del catálogo, directorio de las capturas, repositorio o título. Si varios registros coinciden o dos claves reclaman el mismo UUID, se detiene. Revisa las coincidencias antes de repetir. Si se cambiaron todas las señales de identidad o se borró un proyecto antes de instalar el registro, el script no puede distinguirlo de un proyecto nuevo. Revisa cualquier alta inesperada antes de aplicar.
+
+Después del primer vínculo, la clave es el `slug` del catálogo. Mantenlo estable aunque cambie el título. La carga conserva la descripción, los enlaces, la galería y su orden, la portada, las capturas ocultas, el caso de estudio, las fechas, el estado y las relaciones. Un borrado definitivo posterior tampoco vuelve a crear el proyecto.
+
+### Opciones explícitas
+
+- Para publicar **solo altas nuevas**, revisa `npm run projects:populate -- --dry-run --publish-new` y aplica con `npm run projects:populate -- --apply --publish-new`. Las tecnologías recién creadas serán públicas. Si ya hay principal, se respeta y el nuevo candidato queda destacado. Esta opción no publica los borradores creados en una ejecución anterior.
+- Para restaurar un registro archivado, usa la papelera del panel y revisa su estado de publicación. La carga nunca restaura registros.
+- Para limpiar demos en desarrollo local, revisa `npm run projects:populate -- --dry-run --remove-demo` y aplica con `npm run projects:populate -- --apply --remove-demo`. Solo se archivan como borradores los proyectos activos sin vínculo de importación cuyo título empieza por `Demo ·`. Se rechaza esta opción en producción y con hosts externos.
+
+### Pruebas
+
+`npm run test:population` requiere `CONFIRM_LOCAL_DB_TESTS=yes` y una `DATABASE_URL` de PostgreSQL local con nombre de base terminado en `_test`, ambos en el entorno. La prueba usa un esquema temporal independiente, que requiere permisos de creación y eliminación de esquemas. Comprueba la vista previa, las repeticiones, la migración de identidades anteriores, la papelera, la publicación, las coincidencias ambiguas, las demos y la reversión completa ante un fallo tardío.
 
 ### Estado de ejecución (2026-12-28)
 - [x] **Fase 1–3 y pulido visual:** 86 capturas generadas y verificadas visualmente sin PII en los 14 proyectos (incluyendo las 25 vistas de ECLIPTTICA con menú completo, dashboard, conversación IA en Inbox, perfil IA, todas las pestañas de Agente, módulo completo de Catálogos Globales + SchemaEditor + formulario dinámico, guiones/PDF y Asistente IG en sus 3 alcances; planilla CISNERGIA simulada; historial + evidencia de prueba en Mora; edición de producto multinivel en Portal CMS UNIBLOCK; panel visual paralelo en `relevo`; y en `ExamenComplexivo` gestión ampliada/poblada de tribunales, Plan de Evaluación, configuración de rúbrica, flujo de Docente Calificador y acta ficticia exportada a PDF con Gotenberg).

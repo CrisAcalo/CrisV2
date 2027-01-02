@@ -29,7 +29,7 @@ function matchCommand(path: string[], method: string): Command | null {
 
   if (resource === 'admin') {
     if (path.length === 2 && id === 'settings' && (method === 'GET' || method === 'PATCH')) return 'admin';
-    if (path.length === 4 && id === 'linkedin' && action === 'sync' && syncResources.has(target) && method === 'POST') return 'admin';
+    if (path.length === 4 && id === 'linkedin' && (action === 'preview' || action === 'sync') && syncResources.has(target) && method === 'POST') return 'admin';
     return null;
   }
 
@@ -215,7 +215,7 @@ async function proxy(request: NextRequest, { params }: Context) {
       signal: AbortSignal.timeout(60_000),
     });
     const response = await reply(upstream, command);
-    if (response.ok && isWrite && (publicResources.has(path[0]) || path[1] === 'linkedin')) {
+    if (response.ok && isWrite && (publicResources.has(path[0]) || (path[1] === 'linkedin' && path[2] === 'sync'))) {
       try {
         revalidateTag('portfolio-public', { expire: 0 });
         revalidatePath('/');
