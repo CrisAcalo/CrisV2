@@ -71,13 +71,17 @@ const messageController = new MessageController(messageUseCases);
  *                 type: string
  *               content:
  *                 type: string
+ *               submissionId:
+ *                 type: string
+ *                 format: uuid
+ *                 description: Reuse this UUID only for retries of the same message, with a fresh verification token. Omission creates an independent message.
  *               turnstileToken:
  *                 type: string
  *                 maxLength: 2048
  *                 description: Required in production
  *     responses:
  *       201:
- *         description: Message saved with its email notification status
+ *         description: Receipt for the saved message. Retries return the same ID without sending another notification.
  *         content:
  *           application/json:
  *             schema:
@@ -87,14 +91,21 @@ const messageController = new MessageController(messageUseCases);
  *                   type: string
  *                   example: success
  *                 data:
- *                   $ref: '#/components/schemas/Message'
+ *                   type: object
+ *                   properties:
+ *                     id:
+ *                       type: string
+ *                       format: uuid
  *                 notification:
  *                   type: string
- *                   enum: [accepted, failed, disabled]
+ *                   enum: [accepted, failed, disabled, unknown]
+ *                   description: Unknown means the message is saved but the notification result is not available.
  *       400:
  *         description: Validation Error
  *       403:
  *         description: Verification token missing or rejected
+ *       409:
+ *         description: Submission ID already used for different message fields
  *       503:
  *         description: Contact form unavailable
  */

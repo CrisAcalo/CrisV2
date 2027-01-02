@@ -1,9 +1,9 @@
-import { IMessageRepository } from '../../domain/repositories/IMessageRepository';
-import { NotFoundError } from '../../domain/errors/AppError';
+import { IMessageRepository, NewMessage } from '../../domain/repositories/IMessageRepository';
+import { ConflictError, NotFoundError } from '../../domain/errors/AppError';
 import { Message } from '../../domain/entities';
-import { sendContactEmail, type ContactNotificationStatus } from '../../infrastructure/services/EmailService';
+import { sendContactEmail } from '../../infrastructure/services/EmailService';
 
-export type CreateMessageDTO = Omit<Message, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt'>;
+export type CreateMessageDTO = NewMessage;
 export type UpdateMessageDTO = Partial<CreateMessageDTO>;
 
 export class MessageUseCases {
@@ -19,13 +19,26 @@ export class MessageUseCases {
         return message;
     }
 
-    async createMessage(data: Omit<CreateMessageDTO, 'isRead'>): Promise<{ message: Message; notification: ContactNotificationStatus }> {
-        const message = await this.messageRepository.create({
-            ...data,
-            isRead: false,
-        });
+    async createMessage(data: Omit<CreateMessageDTO, 'isRead'>, submissionId?: string) {
+        const receipt = await this.messageRepository.create({ ...data, isRead: false }, submissionId);
+        const { message } = receipt;
+        if (!receipt.created) {
+            if (message.senderName !== data.senderName || message.senderEmail !== data.senderEmail ||
+                message.subject !== data.subject || message.content !== data.content) {
+                throw new ConflictError('Este identificador corresponde a otro envío.', 'CONTACT_SUBMISSION_CONFLICT');
+            }
+            return { message, notification: receipt.notification ?? 'unknown' };
+        }
 
         const notification = await sendContactEmail(message.id);
+        if (submissionId) {
+            try {
+                await this.messageRepository.recordNotification(message.id, notification);
+            } catch {
+                // The message is committed. Never repeat a provider call with an uncertain outcome.
+                console.warn('[Contact] Notification status unavailable', { messageId: message.id });
+            }
+        }
         return { message, notification };
     }
 

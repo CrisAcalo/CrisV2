@@ -1,5 +1,6 @@
 import { prisma } from './client';
-import { IMessageRepository } from '../../../domain/repositories/IMessageRepository';
+import { Prisma } from '@prisma/client';
+import { ContactNotificationStatus, IMessageRepository, MessageReceipt, NewMessage } from '../../../domain/repositories/IMessageRepository';
 import { Message } from '../../../domain/entities';
 
 export class PrismaMessageRepository implements IMessageRepository {
@@ -16,10 +17,25 @@ export class PrismaMessageRepository implements IMessageRepository {
         });
     }
 
-    async create(data: Omit<Message, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt'>): Promise<Message> {
-        return prisma.message.create({
-            data
-        });
+    async create(data: NewMessage, submissionId?: string): Promise<MessageReceipt> {
+        try {
+            // A conflicting key rolls back the entire nested write, including the message.
+            const message = await prisma.message.create({
+                data: { ...data, submission: submissionId ? { create: { id: submissionId } } : undefined },
+            });
+            return { created: true, message };
+        } catch (error) {
+            if (!submissionId || !(error instanceof Prisma.PrismaClientKnownRequestError) || error.code !== 'P2002') throw error;
+            const receipt = await prisma.contactSubmission.findUnique({
+                where: { id: submissionId }, include: { message: true },
+            });
+            if (!receipt) throw error;
+            return { created: false, message: receipt.message, notification: receipt.notification };
+        }
+    }
+
+    async recordNotification(messageId: string, notification: ContactNotificationStatus): Promise<void> {
+        await prisma.contactSubmission.update({ where: { messageId }, data: { notification } });
     }
 
     async update(id: string, data: Partial<Omit<Message, 'id' | 'createdAt' | 'updatedAt' | 'deletedAt'>>): Promise<Message | null> {

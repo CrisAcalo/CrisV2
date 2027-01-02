@@ -221,6 +221,71 @@ test('daily Resend budget limits provider calls while allowing messages to be sa
     }
 });
 
+test('concurrent contact retries and a lost receipt save once and notify at most once', async () => {
+    const submissionId = randomUUID();
+    const senderName = `Retry ${marker}`;
+    const resetLimits = () => {
+        contactBurstRateLimit.resetKey('127.0.0.1');
+        contactRateLimit.resetKey('127.0.0.1');
+    };
+    const send = (overrides = {}) => request('/api/messages', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...validContact, submissionId, senderName, turnstileToken: randomUUID(), ...overrides }),
+        signal: AbortSignal.timeout(10000),
+    });
+    resetLimits();
+    await prisma.contactEmailBudget.deleteMany({ where: { id: 'portfolio' } });
+    const originalPost = axios.post;
+    let release;
+    const sending = new Promise(resolve => { release = resolve; });
+    let calls = 0;
+    axios.post = async url => {
+        if (url === siteverifyUrl) return verifiedResponse;
+        assert.equal(url, 'https://api.resend.com/emails');
+        calls++;
+        await sending;
+        if (calls > 1) throw new Error('Simulated provider failure');
+        return { data: { id: 'fake-id' } };
+    };
+    try {
+        const requests = [send(), send({ senderName: `  ${senderName}  ` })];
+        // The other request must get its receipt even while the provider is blocked.
+        const early = await Promise.race(requests);
+        assert.equal(early.status, 201);
+        const receipt = await early.json();
+        assert.equal(receipt.notification, 'unknown');
+        release();
+        await Promise.all(requests); // Discard the original response, as on a lost connection.
+        const retry = await send();
+        assert.equal(retry.status, 201);
+        assert.deepEqual(await retry.json(), { status: 'success', data: { id: receipt.data.id }, notification: 'accepted' });
+        assert.equal(await prisma.message.count({ where: { senderName } }), 1);
+        assert.equal(calls, 1);
+
+        resetLimits();
+        assert.equal((await send({ submissionId: 'invalid' })).status, 400);
+        assert.equal((await send({ turnstileToken: '' })).status, 403);
+        assert.equal((await send({ subject: 'A different subject' })).status, 409);
+        await prisma.message.update({ where: { id: receipt.data.id }, data: { deletedAt: new Date() } });
+        resetLimits();
+        assert.deepEqual((await (await send()).json()).data, receipt.data);
+        assert.equal(calls, 1);
+        const other = { submissionId: randomUUID() };
+        const failed = await (await send(other)).json();
+        assert.equal(failed.notification, 'failed');
+        assert.notEqual(failed.data.id, receipt.data.id);
+        assert.deepEqual(await (await send(other)).json(), failed);
+        assert.equal(calls, 2);
+        assert.equal(await prisma.message.count({ where: { senderName } }), 2);
+    } finally {
+        release();
+        axios.post = originalPost;
+        await prisma.message.deleteMany({ where: { senderName } });
+        await prisma.contactEmailBudget.deleteMany({ where: { id: 'portfolio' } });
+    }
+    assert.equal(await prisma.contactSubmission.findUnique({ where: { id: submissionId } }), null);
+});
+
 test('contact honeypot silently drops bot submissions without touching database or external APIs', async () => {
     contactBurstRateLimit.resetKey('127.0.0.1');
     contactRateLimit.resetKey('127.0.0.1');

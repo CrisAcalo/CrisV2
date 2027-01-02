@@ -153,7 +153,11 @@ Para cambiar el autenticador, provisiona una clave nueva para esa cuenta y actua
 3. Configura `RESEND_API_KEY`, `RESEND_FROM` y `MAIL_TO` en **Render** (y en `backend/.env` local si deseas probar). Los avisos solo enlazan al dashboard (`/admin/messages`) y no exponen contenido ni datos del remitente. Las antiguas variables `MAIL_USER` y `MAIL_PASS` se pueden retirar.
 4. `CONTACT_EMAIL_DAILY_LIMIT` limita los intentos de aviso por día UTC (por defecto `80`; `0` desactiva los avisos). Puedes probar la integración con `npm run email:test`.
 
-El formulario guarda el mensaje antes de solicitar el aviso por HTTPS. La respuesta `201` incluye `notification` con el estado `accepted`, `failed` o `disabled`. Puede revisar los fallos del proveedor en Render buscando `[EmailService]`.
+El formulario guarda el mensaje antes de solicitar el aviso por HTTPS. La respuesta `201` incluye `data.id` y `notification`. El estado indica si el proveedor aceptó el aviso (`accepted`), falló el intento (`failed`), se omitió (`disabled`) o aún no hay resultado registrado (`unknown`). En todos los casos el mensaje ya se guardó. Para revisar fallos del proveedor en Render, busca `[EmailService]`.
+
+En `POST /api/messages`, genera un UUID aleatorio por envío y usa el mismo `submissionId` en el JSON de cada reintento, con un token de Turnstile nuevo. Se mantienen la verificación y los límites por IP. Si coinciden nombre, correo, asunto y contenido tras quitar espacios exteriores, se devuelve el mismo ID. Cambiar alguno de esos campos con la misma clave devuelve `409`. Las solicitudes sin clave se consideran independientes por compatibilidad.
+
+La migración `20270101000400_contact_submissions` permite guardar la clave y el mensaje en una única transacción. Solo la solicitud que crea el registro intenta avisar. Si el proceso se interrumpe después del guardado, el aviso puede quedar sin confirmar y no se reenvía. La clave se conserva en la papelera y se elimina junto con el mensaje en la baja definitiva.
 
 ### Protección anti-DDoS y anti-bots (Turnstile + Rate Limits)
 

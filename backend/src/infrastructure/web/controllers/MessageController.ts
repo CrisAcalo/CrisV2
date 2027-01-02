@@ -22,7 +22,7 @@ export class MessageController {
             senderEmail: req.body.senderEmail,
             subject: req.body.subject,
             content: req.body.content
-        });
+        }, req.body.submissionId);
         res.status(201).json({ status: 'success', data: { id: message.id }, notification });
     }
 

@@ -1,9 +1,8 @@
 import axios from 'axios';
 import { env } from '../../config/env';
 import { security } from '../../config/security';
+import type { ContactNotificationStatus } from '../../domain/repositories/IMessageRepository';
 import { reserveContactEmail } from '../database/prisma/reserveContactEmail';
-
-export type ContactNotificationStatus = 'accepted' | 'failed' | 'disabled';
 
 const RESEND_EMAILS_URL = 'https://api.resend.com/emails';
 const SEND_TIMEOUT_MS = 5000;

@@ -207,10 +207,24 @@ model Message {
   subject     String  @default("")
   content     String
   isRead      Boolean @default(false)
+  submission  ContactSubmission?
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
   deletedAt DateTime?
+}
+
+enum ContactNotification {
+  accepted
+  failed
+  disabled
+}
+
+model ContactSubmission {
+  id           String               @id @db.Uuid
+  messageId    String               @unique
+  message      Message              @relation(fields: [messageId], references: [id], onDelete: Cascade)
+  notification ContactNotification?
 }
 
 model ContactEmailBudget {
