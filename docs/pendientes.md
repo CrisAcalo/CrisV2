@@ -16,7 +16,7 @@ El [informe del 1 de enero de 2027](revision-2027-01-01.md) contiene las medicio
 
 - [x] **06. Validar periodos de experiencia y educación.** Se valida el estado final bajo bloqueo y se aplican restricciones en PostgreSQL. Se probaron los cambios de una sola fecha, los extremos iguales y el fin abierto.
 - [x] **07. Sincronizar las cachés del panel.** Al editar, publicar o mover a la papelera se actualizan las consultas activas y se descartan las listas inactivas afectadas. Ver la [prueba de React Query](../frontend/tests/portfolio-cache.mjs). El recorrido visual completo queda en el punto 21.
-- [ ] **08. Evitar envíos de contacto duplicados.** El cliente ya limita la espera a 15 segundos. Añadir una clave persistente por envío y probar reintentos simultáneos y pérdida de la respuesta. Debe guardarse un mensaje y emitirse como máximo un aviso.
+- [x] **08. Evitar envíos de contacto duplicados.** Los reintentos del formulario recuperan el mismo mensaje y solo la primera solicitud puede generar un aviso. Ver [alcance y pruebas](#reintentos-de-contacto).
 - [ ] **09. Reducir los datos de la bandeja.** Consultar totales y cuatro encabezados, paginar, filtrar no leídos y pedir el cuerpo al abrir. Definir retención de mensajes y papelera.
 - [ ] **10. Alinear los límites del editor de proyectos.** Mostrar el tamaño UTF-8 antes de enviar, evitar la repetición de URL y probar ambos lados del límite de 16 KiB en formulario, gateway y API.
 - [ ] **11. Mantener la portada disponible.** Acotar consultas, decidir qué secciones admiten fallos parciales y probar el build inicial y la revalidación sin perder contenido válido.
@@ -42,6 +42,8 @@ El [informe del 1 de enero de 2027](revision-2027-01-01.md) contiene las medicio
 
 ## Verificación de producción del 1 de enero de 2027
 
+**Contacto.** Se ensayó la migración en una rama temporal de Neon y se creó el respaldo `crisv2-before-contact-20270102`, que vence el 4 de enero a las 23:00 de Ecuador continental. Se aplicó la migración 16 en producción y se compararon los tres mensajes completos antes y después. No hubo cambios en ellos ni diferencias con el esquema de Prisma. Render devolvió HTTP 200 con la revisión `c1786d2b88d6`. Las pruebas de envío se hicieron en local con proveedores simulados.
+
 **Trayectoria.** Tras probar las dos migraciones en una copia temporal, se aplicaron en producción. El historial de Neon quedó en 15 migraciones. Las seis asociaciones se guardaron en una transacción, verificando que el contenido original de los proyectos y las experiencias y los recuentos de tecnologías vinculadas se mantuvieran intactos.
 
 **Importaciones.**
@@ -49,6 +51,12 @@ El [informe del 1 de enero de 2027](revision-2027-01-01.md) contiene las medicio
 Tras ensayar en una rama temporal de Neon y crear un respaldo, se aplicaron las dos migraciones de seguimiento de importaciones. El historial de producción quedó al día con 13 migraciones. Se vincularon los 14 proyectos originales. La comparación de proyectos y relaciones antes y después de vincular no mostró cambios. Una segunda vista previa conservó los 14. No se ejecutó el seed ni se importaron datos de LinkedIn.
 
 Se verificó la revisión `9c4eb5955d08` en Render antes de publicar el panel. La API respondió correctamente y devolvió 11 proyectos públicos, todos con tecnologías asociadas.
+
+## Reintentos de contacto
+
+- El formulario conserva en la pestaña el UUID pendiente y una huella de los cuatro campos normalizados. No guarda el texto ni el correo en el almacenamiento de sesión. Tras un error de red o una espera de 15 segundos, reenviar los mismos datos reutiliza la clave incluso después de recargar. Si se bloquea el almacenamiento, solo funciona mientras el formulario sigue abierto. Al confirmar el envío se descarta la clave y se permite un nuevo mensaje idéntico.
+- La [API](../backend/README.md#avisos-de-contacto-con-resend) exige una verificación nueva y mantiene los límites por IP. El mensaje y la clave se guardan juntos. Un reintento devuelve el mismo identificador aunque el aviso esté pendiente o haya fallado. Un conflicto de contenido devuelve `409`. La protección se conserva en la papelera y termina con la eliminación definitiva. Clientes antiguos sin clave crean mensajes independientes.
+- Se probaron [solicitudes simultáneas y pérdida de respuesta](../backend/tests/security.api.cjs) y [recarga, edición y almacenamiento bloqueado](../frontend/tests/contact-submission.mjs). Además se cortó una conexión HTTP local mientras el proveedor simulado estaba en espera. Tras dos reintentos hubo un mensaje, un solo intento de aviso y el mismo identificador en ambas respuestas.
 
 ## Importación de LinkedIn
 

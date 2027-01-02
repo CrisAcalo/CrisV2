@@ -1,12 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { type FormEvent, useRef, useState } from 'react';
 import { isAxiosError } from 'axios';
 import { ArrowUpRight, Check, CircleAlert, Linkedin, LoaderCircle, Mail, Send } from 'lucide-react';
 import { useForm, useWatch } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
 import { publicAxiosClient } from '../../../infrastructure/api/axiosClient';
+import { createContactSubmissions } from '../../utils/contactSubmission';
 import { SectionReveal } from './SectionReveal';
 import { TurnstileWidget } from './TurnstileWidget';
 import styles from './ContactSection.module.css';
@@ -26,9 +27,11 @@ const contactSchema = z.object({
 });
 
 type ContactFormData = z.infer<typeof contactSchema>;
-type Notification = 'accepted' | 'failed' | 'disabled';
+type Notification = 'accepted' | 'failed' | 'disabled' | 'unknown';
 
 export const ContactSection = () => {
+  const [beginSubmission] = useState(createContactSubmissions);
+  const sending = useRef(false);
   const [feedback, setFeedback] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
   const [turnstileToken, setTurnstileToken] = useState('');
   const [turnstileResetKey, setTurnstileResetKey] = useState(0);
@@ -49,8 +52,11 @@ export const ContactSection = () => {
       return;
     }
 
+    let attempt: Awaited<ReturnType<typeof beginSubmission>> | undefined;
     try {
+      attempt = await beginSubmission({ name, email, subject, content });
       const { data } = await publicAxiosClient.post<{ notification?: Notification }>('/messages', {
+        submissionId: attempt.submissionId,
         senderName: name,
         senderEmail: email,
         subject,
@@ -58,29 +64,46 @@ export const ContactSection = () => {
         ...(website ? { website } : {}),
         ...(turnstileSiteKey ? { turnstileToken } : {}),
       });
+      attempt.clear();
       reset();
       setFeedback({
         type: 'success',
-        text: data.notification === 'failed' || data.notification === 'disabled'
-          ? 'Tu mensaje quedó guardado. Gracias por escribirme.'
-          : 'Recibí tu mensaje. Gracias por escribirme.',
+        text: data.notification === 'accepted'
+          ? 'Recibí tu mensaje. Gracias por escribirme.'
+          : 'Tu mensaje quedó guardado. Gracias por escribirme.',
       });
     } catch (error) {
       const status = isAxiosError(error) ? error.response?.status : undefined;
+      if (status === 409) {
+        attempt?.clear();
+        setFeedback({ type: 'error', text: 'El envío anterior tenía otros datos. Revisa el mensaje y vuelve a enviarlo.' });
+        return;
+      }
       const timedOut = isAxiosError(error) && error.code === 'ECONNABORTED';
       const text = status === 429
         ? 'Espera unos minutos antes de enviar otro mensaje.'
         : status === 403
           ? 'No pudimos validar la verificación de seguridad. Intenta de nuevo.'
           : timedOut
-            ? 'La solicitud tardó demasiado. Intenta de nuevo en unos momentos.'
-            : 'No se pudo confirmar la recepción. Intenta de nuevo o usa el correo directo.';
-      setFeedback({ type: 'error', text: status === 503 ? contactUnavailable : text });
+            ? 'La solicitud tardó demasiado. Puedes volver a enviar el mismo mensaje sin duplicarlo.'
+            : 'No se pudo confirmar la recepción. Vuelve a intentarlo con el mismo mensaje.';
+      setFeedback({ type: 'error', text: !attempt || status === 503 ? contactUnavailable : text });
     } finally {
       if (turnstileSiteKey) {
         setTurnstileToken('');
         setTurnstileResetKey((value) => value + 1);
       }
+    }
+  };
+
+  const submitOnce = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (sending.current) return;
+    sending.current = true;
+    try {
+      await handleSubmit(onSubmit, () => setFeedback(null))(event);
+    } finally {
+      sending.current = false;
     }
   };
 
@@ -119,7 +142,7 @@ export const ContactSection = () => {
           <p className="portfolio-contact-intro">{contactUnavailable}</p>
         ) : (
           <SectionReveal className={styles.composer} trackHeight>
-            <form className={styles.form} aria-label="Enviar un mensaje" onSubmit={handleSubmit(onSubmit, () => setFeedback(null))} noValidate>
+            <form className={styles.form} aria-label="Enviar un mensaje" onSubmit={submitOnce} noValidate>
               <div className={styles.fieldPair}>
                 <div>
                   <label htmlFor="contact-name">Nombre</label>
