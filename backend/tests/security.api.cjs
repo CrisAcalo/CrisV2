@@ -182,6 +182,64 @@ test('malformed or oversized bodies receive safe responses without echoing or lo
     }
 });
 
+test('private inbox returns stable headers, filters before paging and restricts permanent deletion to trash', async () => {
+    const path = '/api/messages';
+    const senderName = 'Inbox ' + marker;
+    const ids = Array.from({ length: 7 }, () => randomUUID()).sort().reverse();
+    const call = (suffix, method = 'GET', body) => request(path + suffix, {
+        method, headers: { ...bearer, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+    });
+    const page = async (query, search) => {
+        const response = search ? await call('/search?' + query, 'POST', { search }) : await call('?' + query);
+        assert.equal(response.status, 200);
+        assert.match(response.headers.get('cache-control'), /no-store/);
+        const result = await response.json();
+        for (const item of result.data) {
+            assert.deepEqual(Object.keys(item).sort(), ['createdAt', 'deletedAt', 'id', 'isRead', 'senderEmail', 'senderName', 'subject']);
+        }
+        return result;
+    };
+    const before = (await page('')).pagination;
+    await prisma.message.createMany({ data: ids.map((id, index) => ({
+        ...validContact, senderName, id, isRead: index % 2 === 0, createdAt: new Date('2099-02-01'),
+        content: 'Cotización %_ ' + index + ' ' + marker,
+    })) });
+    try {
+        assert.equal((await request(path + '/search', { method: 'POST' })).status, 401);
+        for (const invalid of ['limit=51', 'page=0', 'page=1.2', 'unread=yes', 'deleted=1', 'limit=1&limit=2']) {
+            assert.equal((await call('?' + invalid)).status, 400);
+        }
+        assert.equal((await call('/search', 'POST', { search: ' ' })).status, 400);
+        const overview = await page('limit=4');
+        assert.equal(overview.pagination.total, before.total + 7);
+        assert.equal(overview.pagination.unread, before.unread + 3);
+        assert.deepEqual(overview.data.map(m => m.id), ids.slice(0, 4));
+        const last = await page('page=2&limit=2&unread=true', senderName);
+        assert.deepEqual(last.pagination, { page: 2, pages: 2, limit: 2, total: 3, unread: 3 });
+        assert.deepEqual(last.data.map(m => m.id), [ids[5]]);
+        const hit = await page('', 'COTIZACION %_ 5 ' + marker);
+        assert.deepEqual(hit.data.map(m => m.id), [ids[5]]);
+        assert.equal((await page('', "' OR 1=1 --" + marker)).pagination.total, 0);
+        const item = '/' + ids[5];
+        assert.equal((await call(item, 'DELETE')).status, 404);
+        assert.equal((await (await call(item)).json()).data.content, 'Cotización %_ 5 ' + marker);
+        assert.equal((await call(item, 'PATCH', { isRead: true })).status, 204);
+        assert.equal((await page('page=2&limit=2&unread=true', senderName)).pagination.page, 1);
+        assert.equal((await call(item + '/soft-delete', 'PATCH')).status, 204);
+        assert.equal((await call(item)).status, 404);
+        assert.equal((await call(item, 'PATCH', { isRead: false })).status, 404);
+        assert.equal((await page('', senderName)).pagination.total, 6);
+        assert.deepEqual((await page('deleted=true', senderName)).data.map(m => m.id), [ids[5]]);
+        assert.equal((await call(item + '/restore', 'PATCH')).status, 204);
+        assert.equal((await call(item, 'DELETE')).status, 404);
+        assert.equal((await call(item + '/soft-delete', 'PATCH')).status, 204);
+        assert.equal((await call(item, 'DELETE')).status, 204);
+        assert.equal((await page('deleted=true', senderName)).pagination.total, 0);
+    } finally {
+        await prisma.message.deleteMany({ where: { senderName } });
+    }
+});
+
 test('daily Resend budget limits provider calls while allowing messages to be saved privately', async () => {
     contactBurstRateLimit.resetKey('127.0.0.1');
     contactRateLimit.resetKey('127.0.0.1');

@@ -15,7 +15,8 @@ export const apiWriteRateLimit = rateLimit({
     windowMs: 15 * 60 * 1000,
     limit: 60,
     identifier: 'api-write-ip',
-    skip: (req) => ['GET', 'HEAD', 'OPTIONS'].includes(req.method),
+    skip: (req) => ['GET', 'HEAD', 'OPTIONS'].includes(req.method) ||
+        (req.method === 'POST' && req.path === '/messages/search'),
     standardHeaders: 'draft-8',
     legacyHeaders: false,
     message: { status: 'error', message: 'Too many write requests. Try again later.' },

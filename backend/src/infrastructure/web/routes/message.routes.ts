@@ -4,7 +4,7 @@ import { MessageUseCases } from '../../../application/use-cases/MessageUseCases'
 import { PrismaMessageRepository } from '../../database/prisma/PrismaMessageRepository';
 import { validateRequest } from '../middlewares/validateRequest';
 import { rejectContactHoneypot, verifyContactTurnstile } from '../middlewares/verifyContactTurnstile';
-import { createMessageSchema, updateMessageSchema, getMessageByIdSchema, deleteMessageSchema } from '../middlewares/validators/message.validator';
+import { createMessageSchema, updateMessageSchema, getMessageByIdSchema, deleteMessageSchema, searchMessagesSchema } from '../middlewares/validators/message.validator';
 import { authGuard, requireRole } from '../middlewares/authGuard';
 
 const router = Router();
@@ -118,25 +118,47 @@ const requireAdmin = requireRole('ADMIN');
  * @swagger
  * /api/messages:
  *   get:
- *     summary: Retrieve all messages
+ *     summary: Retrieve message headers and counts
+ *     parameters:
+ *       - { in: query, name: page, schema: { type: integer, minimum: 1, maximum: 1000000, default: 1 } }
+ *       - { in: query, name: limit, schema: { type: integer, minimum: 1, maximum: 50, default: 10 } }
+ *       - { in: query, name: deleted, schema: { type: boolean, default: false } }
+ *       - { in: query, name: unread, schema: { type: boolean, default: false } }
  *     tags: [Messages]
  *     security:
  *       - bearerAuth: []
  *     responses:
  *       200:
- *         description: A list of messages
- *         content:
- *           application/json:
- *             schema:
- *               type: array
- *               items:
- *                 $ref: '#/components/schemas/Message'
+ *         description: Message headers without content in data, plus pagination (page, limit, total, unread, pages)
  *       401:
  *         description: Unauthorized
  *       403:
  *         description: Forbidden
  */
-router.get('/', authGuard, requireAdmin, messageController.getAllMessages);
+router.get('/', authGuard, requireAdmin, messageController.getMessages);
+
+/**
+ * @swagger
+ * /api/messages/search:
+ *   post:
+ *     summary: Search sender, subject and content with the same query filters as GET /api/messages
+ *     tags: [Messages]
+ *     security:
+ *       - bearerAuth: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [search]
+ *             properties:
+ *               search: { type: string, minLength: 1, maxLength: 200 }
+ *     responses:
+ *       200:
+ *         description: Matching message headers and pagination
+ */
+router.post('/search', authGuard, requireAdmin, validateRequest(searchMessagesSchema), messageController.getMessages);
 
 /**
  * @swagger
@@ -188,7 +210,7 @@ router.get('/:id', authGuard, requireAdmin, validateRequest(getMessageByIdSchema
  *               isRead:
  *                 type: boolean
  *     responses:
- *       200:
+ *       204:
  *         description: Updated successfully
  *       404:
  *         description: Message not found
@@ -199,7 +221,7 @@ router.patch('/:id', authGuard, requireAdmin, validateRequest(updateMessageSchem
  * @swagger
  * /api/messages/{id}:
  *   delete:
- *     summary: Hard delete a message
+ *     summary: Permanently delete a message already in trash
  *     tags: [Messages]
  *     security:
  *       - bearerAuth: []

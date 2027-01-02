@@ -159,6 +159,18 @@ En `POST /api/messages`, genera un UUID aleatorio por envío y usa el mismo `sub
 
 La migración `20270101000400_contact_submissions` permite guardar la clave y el mensaje en una única transacción. Solo la solicitud que crea el registro intenta avisar. Si el proceso se interrumpe después del guardado, el aviso puede quedar sin confirmar y no se reenvía. La clave se conserva en la papelera y se elimina junto con el mensaje en la baja definitiva.
 
+### Bandeja y papelera de contacto
+
+Las consultas privadas requieren una sesión de administrador y responden con `private, no-store`.
+
+- `GET /api/messages?limit=4` devuelve los cuatro encabezados recientes y los totales de la bandeja. `data` incluye ID, remitente, correo, asunto, estado de lectura y fechas de recepción y eliminación. Solo `GET /api/messages/{id}` devuelve el contenido de un mensaje activo.
+- `page` comienza en 1 y `limit` acepta entre 1 y 50 registros, con 10 por defecto. `deleted=true` consulta exclusivamente la papelera y `unread=true` limita los resultados a mensajes sin leer. El orden es descendente por fecha de recepción o de eliminación, con desempate por ID.
+- `POST /api/messages/search` recibe los mismos parámetros de paginación y un cuerpo JSON como `{"search":"cotización"}`. Busca de forma literal en nombre, correo, asunto y texto antes de paginar. El término admite hasta 200 caracteres y se envía en el cuerpo para mantenerlo fuera de la URL.
+- `pagination` contiene `page`, `limit`, `total`, `unread` y `pages`. Los recuentos corresponden a la carpeta y búsqueda actuales. Al filtrar sin leer, `total` coincide con `unread`. Si la última página queda vacía, se devuelve la última disponible. Una lista vacía indica página 1 de 1.
+- `PATCH /api/messages/{id}` recibe `{"isRead":true}` o `{"isRead":false}` y devuelve 204. Consultar el detalle en la API por sí solo conserva el estado de lectura.
+
+**Retención manual.** Los mensajes activos se conservan hasta que el administrador los mueve a la papelera. Los descartados permanecen allí sin vencimiento automático. La restauración conserva el estado de lectura. Solo se permite `DELETE` sobre un mensaje que siga en la papelera. La eliminación definitiva borra de la base operativa el mensaje y su clave de envío. Los respaldos tienen su propio plazo de conservación.
+
 ### Protección anti-DDoS y anti-bots (Turnstile + Rate Limits)
 
 La API aplica varias capas defensivas en aplicación (`L7`):

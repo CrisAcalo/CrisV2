@@ -1,5 +1,18 @@
 import { z } from 'zod';
 
+const flag = z.enum(['true', 'false']).default('false').transform(value => value === 'true');
+const positive = z.string().regex(/^[1-9]\d*$/).transform(Number);
+export const inboxQuery = z.object({
+    page: positive.pipe(z.number().max(1_000_000)).default(1),
+    limit: positive.pipe(z.number().max(50)).default(10),
+    unread: flag,
+    deleted: flag,
+}).strict();
+
+export const searchMessagesSchema = z.object({
+    body: z.object({ search: z.string().trim().min(1).max(200) }).strict(),
+});
+
 export const createMessageSchema = z.object({
     body: z.object({
         senderName: z.string().trim().min(1, 'El nombre es obligatorio').max(100),
@@ -15,7 +28,7 @@ export const createMessageSchema = z.object({
 
 export const updateMessageSchema = z.object({
     body: z.object({
-        isRead: z.boolean().optional()
+        isRead: z.boolean()
     }),
     params: z.object({
         id: z.string().uuid('ID de mensaje no válido')

@@ -18,7 +18,8 @@ export const apiSecurity: RequestHandler = (req, res, next) => {
     const path = req.path.toLowerCase().replace(/\/{2,}/g, '/');
     const resource = path.split('/')[2];
     const isLogin = path === '/api/auth/login' && req.method === 'POST';
-    if (path.startsWith('/api/') && auditableResources.has(resource) && ['POST', 'PATCH', 'DELETE'].includes(req.method)) {
+    const isSearch = req.method === 'POST' && path === '/api/messages/search';
+    if (!isSearch && path.startsWith('/api/') && auditableResources.has(resource) && ['POST', 'PATCH', 'DELETE'].includes(req.method)) {
         res.once('finish', () => {
             if (!isLogin && req.user?.role !== 'ADMIN') return;
             console.info(JSON.stringify({

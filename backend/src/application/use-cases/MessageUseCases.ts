@@ -1,16 +1,16 @@
-import { IMessageRepository, NewMessage } from '../../domain/repositories/IMessageRepository';
+import { IMessageRepository, InboxFilters, NewMessage } from '../../domain/repositories/IMessageRepository';
 import { ConflictError, NotFoundError } from '../../domain/errors/AppError';
 import { Message } from '../../domain/entities';
 import { sendContactEmail } from '../../infrastructure/services/EmailService';
 
 export type CreateMessageDTO = NewMessage;
-export type UpdateMessageDTO = Partial<CreateMessageDTO>;
+export type UpdateMessageDTO = Pick<Message, 'isRead'>;
 
 export class MessageUseCases {
     constructor(private messageRepository: IMessageRepository) { }
 
-    async getAllMessages(includeDeleted: boolean = false): Promise<Message[]> {
-        return this.messageRepository.findAll(includeDeleted);
+    async getMessages(filters: InboxFilters) {
+        return this.messageRepository.findPage(filters);
     }
 
     async getMessageById(id: string): Promise<Message> {
@@ -42,10 +42,9 @@ export class MessageUseCases {
         return { message, notification };
     }
 
-    async updateMessage(id: string, data: UpdateMessageDTO): Promise<Message> {
-        const message = await this.messageRepository.update(id, data);
-        if (!message) throw new NotFoundError('Mensaje no encontrado');
-        return message;
+    async updateMessage(id: string, data: UpdateMessageDTO): Promise<void> {
+        const updated = await this.messageRepository.update(id, data);
+        if (!updated) throw new NotFoundError('Mensaje no encontrado');
     }
 
     async deleteMessage(id: string): Promise<void> {
