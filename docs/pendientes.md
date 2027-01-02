@@ -14,8 +14,8 @@ El [informe del 1 de enero de 2027](revision-2027-01-01.md) contiene las medicio
 
 ### 2. API, panel y operación
 
-- [ ] **06. Validar periodos de experiencia y educación.** Comparar el estado final en PATCH y añadir restricciones de base de datos. Probar ediciones de una sola fecha y fin abierto.
-- [ ] **07. Sincronizar las cachés del panel.** El punto 01 invalida las consultas afectadas al crear o editar tecnologías. Falta el sentido inverso desde proyectos, educación y experiencia, además de la papelera. El punto 03 ya actualiza las consultas de la sección importada y las tecnologías. Probar la edición consecutiva desde ambas pantallas sin recargar.
+- [x] **06. Validar periodos de experiencia y educación.** Se valida el estado final bajo bloqueo y se aplican restricciones en PostgreSQL. Se probaron los cambios de una sola fecha, los extremos iguales y el fin abierto.
+- [x] **07. Sincronizar las cachés del panel.** Al editar, publicar o mover a la papelera se actualizan las consultas activas y se descartan las listas inactivas afectadas. Ver la [prueba de React Query](../frontend/tests/portfolio-cache.mjs). El recorrido visual completo queda en el punto 21.
 - [ ] **08. Evitar envíos de contacto duplicados.** El cliente ya limita la espera a 15 segundos. Añadir una clave persistente por envío y probar reintentos simultáneos y pérdida de la respuesta. Debe guardarse un mensaje y emitirse como máximo un aviso.
 - [ ] **09. Reducir los datos de la bandeja.** Consultar totales y cuatro encabezados, paginar, filtrar no leídos y pedir el cuerpo al abrir. Definir retención de mensajes y papelera.
 - [ ] **10. Alinear los límites del editor de proyectos.** Mostrar el tamaño UTF-8 antes de enviar, evitar la repetición de URL y probar ambos lados del límite de 16 KiB en formulario, gateway y API.
@@ -31,8 +31,8 @@ El [informe del 1 de enero de 2027](revision-2027-01-01.md) contiene las medicio
 - [ ] **17. Mejorar la accesibilidad.** Completar la navegación de miniaturas, foco y semántica. Añadir controles para reordenar sin arrastrar. Verificar teclado y pantalla táctil.
 - [ ] **18. Aclarar la privacidad de las capturas.** Indicar que ocultar cambia la presentación. Retirar del directorio público cualquier archivo que requiera control de acceso y comprobarlo por URL directa.
 - [ ] **19. Facilitar el descubrimiento de proyectos.** Generar sitemap de fichas publicadas, comprobar la retirada de bajas y las vistas previas sociales. Mostrar el enlace al caso de estudio en la cuadrícula cuando corresponda y recomendar otro proyecto al final de la ficha.
-- [ ] **23. Respetar las descripciones con guiones.** En la próxima revisión de la trayectoria, conservar el texto de origen y tratar cada línea que empiece por `- ` como elemento de lista. Probar párrafos mixtos y «Leer más» con [estos criterios de diseño](trayectoria-y-proyectos.md#regla-de-diseño-para-las-descripciones).
-- [ ] **24. Conectar experiencias y proyectos.** Revisar las [seis asociaciones propuestas](trayectoria-y-proyectos.md#qué-mostrar) y la atribución de cada etapa. La propuesta incluye navegación en ambos sentidos, edición manual, publicación y papelera.
+- [x] **23. Respetar las descripciones con guiones.** Se conserva el texto y se muestran listas semánticas. El resumen mantiene completa la primera viñeta. Ver [criterios de diseño](trayectoria-y-proyectos.md#regla-de-diseño-para-las-descripciones).
+- [x] **24. Conectar experiencias y proyectos.** Se implementaron el editor, los enlaces de ida y vuelta y las [seis asociaciones](trayectoria-y-proyectos.md#qué-mostrar). Las notas diferencian cada etapa.
 
 ### 4. Mantenimiento y cobertura
 
@@ -41,6 +41,10 @@ El [informe del 1 de enero de 2027](revision-2027-01-01.md) contiene las medicio
 - [ ] **22. Actualizar guías.** Revisar la dependencia de Zustand y su mención en el frontend. Ya se corrigieron el inventario de migraciones del backend, el recuento de capturas y el tiempo límite del cliente.
 
 ## Verificación de producción del 1 de enero de 2027
+
+**Trayectoria.** Tras probar las dos migraciones en una copia temporal, se aplicaron en producción. El historial de Neon quedó en 15 migraciones. Las seis asociaciones se guardaron en una transacción, verificando que el contenido original de los proyectos y las experiencias y los recuentos de tecnologías vinculadas se mantuvieran intactos.
+
+**Importaciones.**
 
 Tras ensayar en una rama temporal de Neon y crear un respaldo, se aplicaron las dos migraciones de seguimiento de importaciones. El historial de producción quedó al día con 13 migraciones. Se vincularon los 14 proyectos originales. La comparación de proyectos y relaciones antes y después de vincular no mostró cambios. Una segunda vista previa conservó los 14. No se ejecutó el seed ni se importaron datos de LinkedIn.
 

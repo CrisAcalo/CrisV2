@@ -80,3 +80,25 @@ test('gateway checks the origin and revokes a server session on bodyless logout'
     assert.ok(logout.headers.get('set-cookie')?.toLowerCase().includes('max-age=0'));
     assert.equal((await call('auth/me', { headers: cookieHeader })).status, 401);
 });
+
+test('timeline preserves complete list items and exact return links for two jobs in the same year',
+    { skip: process.env.GATEWAY_TEST_TIMELINE !== 'yes' }, async () => {
+        const page = async path => {
+            const res = await fetch(new URL(path, fixtureOrigin));
+            assert.equal(res.status, 200);
+            return (await res.text()).split('</main>')[0];
+        };
+        const home = await page('/');
+        assert.match(home, /id="trayectoria-experiencia-2024"/);
+        assert.match(home, /Full-stack 2023-2024/);
+        assert.match(home, /first end<\/li><\/ul><\/div><details/);
+        assert.match(home, /<li>Second item\s+continuation<\/li><\/ul><p>Closing paragraph<\/p>/);
+        const links = [...home.matchAll(/id="experiencia-([a-f0-9-]+)"[\s\S]*?<\/details><\/div><ul[^>]*><li><a[^>]+href="(\/proyectos\/[a-f0-9-]+)"/g)];
+        assert.equal(links.length, 2);
+        assert.equal(links[0][2], links[1][2]);
+        assert.notEqual(links[0][1], links[1][1]);
+        const project = await page(links[0][2]);
+        for (const [, id] of links) assert.ok(project.includes('href="/#experiencia-' + id + '"'));
+        assert.match(project, /Contribution 05/);
+        assert.match(project, /Contribution 01/);
+    });

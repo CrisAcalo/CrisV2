@@ -1,3 +1,4 @@
+import { invalidatePortfolio } from './invalidatePortfolio';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { ProjectUseCase, ProjectInput } from '../../application/use-cases/ProjectUseCase';
 
@@ -20,9 +21,7 @@ export const useCreateProject = () => {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: (project: ProjectInput) => ProjectUseCase.createProject(project),
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['projects'] });
-        },
+        onSuccess: () => invalidatePortfolio(queryClient, 'projects'),
     });
 };
 
@@ -30,10 +29,7 @@ export const useUpdateProject = () => {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: ({ id, data }: { id: string; data: Partial<ProjectInput> }) => ProjectUseCase.updateProject(id, data),
-        onSuccess: (_, variables) => {
-            queryClient.invalidateQueries({ queryKey: ['projects'] });
-            queryClient.invalidateQueries({ queryKey: ['project', variables.id] });
-        },
+        onSuccess: () => invalidatePortfolio(queryClient, 'projects'),
     });
 };
 
@@ -41,9 +37,7 @@ export const useSoftDeleteProject = () => {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: (id: string) => ProjectUseCase.softDeleteProject(id),
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['projects'] });
-        },
+        onSuccess: () => invalidatePortfolio(queryClient, 'projects'),
     });
 };
 
@@ -51,9 +45,7 @@ export const useRestoreProject = () => {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: (id: string) => ProjectUseCase.restoreProject(id),
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['projects'] });
-        },
+        onSuccess: () => invalidatePortfolio(queryClient, 'projects'),
     });
 };
 
@@ -61,8 +53,6 @@ export const useHardDeleteProject = () => {
     const queryClient = useQueryClient();
     return useMutation({
         mutationFn: (id: string) => ProjectUseCase.hardDeleteProject(id),
-        onSuccess: () => {
-            queryClient.invalidateQueries({ queryKey: ['projects'] });
-        },
+        onSuccess: () => invalidatePortfolio(queryClient, 'projects'),
     });
 };

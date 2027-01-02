@@ -6,6 +6,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { toast } from 'sonner';
 import { Modal } from '../common/Modal';
+import { ExperienceProjects } from './ExperienceProjects';
 import { SkillSelector } from '../common/SkillSelector';
 import { useSkills } from '../../hooks/useSkills';
 import { useCreateExperience, useUpdateExperience } from '../../hooks/useHistory';
@@ -20,6 +21,7 @@ const schema = z.object({
   startDate: dateField,
   endDate: optionalDateField,
   description: z.string().trim(),
+  projectLinks: z.array(z.object({ projectId: z.string().uuid(), note: z.string().trim().max(240) })),
   skillIds: z.array(z.string()),
 }).refine(({ startDate, endDate }) => !endDate || endDate >= startDate, {
   message: 'La fecha de fin debe ser igual o posterior a la de inicio.',
@@ -28,7 +30,7 @@ const schema = z.object({
 
 type Values = z.infer<typeof schema>;
 const defaults: Values = {
-  role: '', company: '', startDate: '', endDate: '', description: '', skillIds: [],
+  role: '', company: '', startDate: '', endDate: '', description: '', skillIds: [], projectLinks: [],
 };
 
 export function ExperienceFormModal({ isOpen, onClose, experienceToEdit }: {
@@ -40,7 +42,7 @@ export function ExperienceFormModal({ isOpen, onClose, experienceToEdit }: {
   const update = useUpdateExperience();
   const skills = useSkills();
   const [creatingSkill, setCreatingSkill] = useState(false);
-  const { register, handleSubmit, control, reset, setError, formState: { errors, isSubmitting } } = useForm<Values>({
+  const { register, handleSubmit, control, reset, setError, formState: { errors, isSubmitting, dirtyFields } } = useForm<Values>({
     resolver: zodResolver(schema),
     defaultValues: defaults,
   });
@@ -54,6 +56,7 @@ export function ExperienceFormModal({ isOpen, onClose, experienceToEdit }: {
       startDate: dateInputValue(experienceToEdit.startDate),
       endDate: dateInputValue(experienceToEdit.endDate),
       description: experienceToEdit.description ?? '',
+      projectLinks: experienceToEdit.projects?.map(p => ({ projectId: p.id, note: p.note ?? '' })) ?? [],
       skillIds: experienceToEdit.skills?.map((skill) => skill.id) ?? [],
     } : defaults);
   }, [isOpen, experienceToEdit, reset]);
@@ -68,7 +71,18 @@ export function ExperienceFormModal({ isOpen, onClose, experienceToEdit }: {
     };
     try {
       if (experienceToEdit) {
-        await update.mutateAsync({ id: experienceToEdit.id, data: payload });
+        await update.mutateAsync({
+          id: experienceToEdit.id,
+          data: {
+            ...(dirtyFields.role && { role: payload.role }),
+            ...(dirtyFields.company && { company: payload.company }),
+            ...(dirtyFields.startDate && { startDate: payload.startDate }),
+            ...(dirtyFields.endDate && { endDate: payload.endDate }),
+            ...(dirtyFields.description && { description: payload.description }),
+            ...(dirtyFields.skillIds && { skillIds: payload.skillIds }),
+            ...(dirtyFields.projectLinks && { projectLinks: payload.projectLinks }),
+          },
+        });
       } else {
         await create.mutateAsync(payload);
       }
@@ -89,8 +103,16 @@ export function ExperienceFormModal({ isOpen, onClose, experienceToEdit }: {
             <AdminInput label="Fecha de inicio" type="date" required {...register('startDate')} error={errors.startDate?.message} />
             <AdminInput label="Fecha de fin" type="date" hint="Deja en blanco si sigue en curso." {...register('endDate')} error={errors.endDate?.message} />
           </div>
-          <AdminTextarea label="Descripción" rows={4} {...register('description')} error={errors.description?.message} />
+          <AdminTextarea label="Descripción" hint="Para crear una lista, empieza cada línea con un guion y un espacio." rows={4} {...register('description')} error={errors.description?.message} />
         </fieldset>
+        <Controller
+          name="projectLinks"
+          control={control}
+          render={({ field }) => (
+            <ExperienceProjects value={field.value} onChange={field.onChange}
+              existing={experienceToEdit?.projects} disabled={isSubmitting} />
+          )}
+        />
         <Controller
           name="skillIds"
           control={control}

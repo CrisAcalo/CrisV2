@@ -6,6 +6,7 @@ import { getPublicProject } from '../../../../infrastructure/api/publicApi';
 import { PublicNavbar } from '../../../../presentation/components/common/PublicNavbar';
 import { getProjectChapters, ProjectLinks, ProjectTechnologies } from '../../../../presentation/components/public/ProjectContent';
 import { ProjectShowcase } from '../../../../presentation/components/public/ProjectShowcase';
+import { formatFriendlyDate } from '../../../../presentation/utils/dateUtils';
 import { projectPath } from '../../../../presentation/utils/projectPath';
 import { collectProjectImages, publicHttpUrl, publicImageUrl } from '../../../../presentation/utils/publicHttpUrl';
 import styles from './ProjectDetail.module.css';
@@ -68,6 +69,18 @@ export default async function ProjectPage({ params }: ProjectPageProps) {
           <header>
             <h1 id="project-title" className={`portfolio-heading ${styles.title}`}>{project.title}</h1>
             {project.description?.trim() && <p className={styles.description}>{project.description}</p>}
+            {!!project.experiences?.length && (
+              <ul aria-label="Experiencia relacionada" className={styles.experiences}>
+                {project.experiences.map(entry => (
+                  <li key={entry.id}>
+                    <Link className="portfolio-link" href={`/#experiencia-${entry.id}`}>
+                      {entry.role} en {entry.company} · {formatFriendlyDate(entry.startDate, 'UTC')} – {formatFriendlyDate(entry.endDate, 'UTC')}
+                    </Link>
+                    {entry.note && <p>{entry.note}</p>}
+                  </li>
+                ))}
+              </ul>
+            )}
             <ProjectTechnologies skills={project.skills} />
             {hasLinks && <div className={`portfolio-actions ${styles.links}`}><ProjectLinks project={project} /></div>}
           </header>

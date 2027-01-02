@@ -1,4 +1,6 @@
-import { ChevronDown } from 'lucide-react';
+import Link from 'next/link';
+import { projectPath } from '../../utils/projectPath';
+import { ArrowUpRight, ChevronDown } from 'lucide-react';
 import type { Education, Experience, SkillRef } from '../../../domain/entities';
 import { formatFriendlyDate } from '../../utils/dateUtils';
 import { TechnologyIcon } from './TechnologyIcon';
@@ -13,15 +15,46 @@ type TimelineEntry = {
   endDate?: string | null;
   description?: string | null;
   skills?: SkillRef[];
+  projects?: Experience['projects'];
   anchorId?: string;
 };
 
 const sentenceSegmenter = new Intl.Segmenter('es', { granularity: 'sentence' });
 const excerptLimit = 280;
 
+const bullet = /^[ \t]*-[ \t]+(?=\S)/m;
+
+function DescriptionText({ text }: { text: string }) {
+  const blocks: { kind: 'list' | 'paragraph'; lines: string[] }[] = [];
+  for (const line of text.split(/\r?\n/)) {
+    const last = blocks.at(-1);
+    if (bullet.test(line)) {
+      const item = line.replace(bullet, '');
+      if (last?.kind === 'list') last.lines.push(item);
+      else blocks.push({ kind: 'list', lines: [item] });
+    } else if (last?.kind === 'list' && line.trim()) {
+      last.lines[last.lines.length - 1] += '\n' + line.trim();
+    } else if (last?.kind === 'paragraph') {
+      last.lines.push(line);
+    } else {
+      blocks.push({ kind: 'paragraph', lines: [line] });
+    }
+  }
+  return blocks.map(({ kind, lines }, index) => kind === 'list'
+    ? <ul key={index} role="list" className={styles.bullets}>{lines.map((item, i) => <li key={i}>{item}</li>)}</ul>
+    : lines.join('\n').trim() && <p key={index}>{lines.join('\n').trim()}</p>);
+}
+
 function splitDescription(text: string) {
   if (text.length <= 320) return { excerpt: text, remainder: '' };
 
+  // Keep the introduction and first bullet together. Only fold between complete items.
+  const items = [...text.matchAll(new RegExp(bullet.source, 'gm'))];
+  if (items.length) {
+    const boundary = items.slice(1).findLast(item => item.index <= excerptLimit) ?? items[1];
+    if (!boundary) return { excerpt: text, remainder: '' };
+    return { excerpt: text.slice(0, boundary.index).trimEnd(), remainder: text.slice(boundary.index), list: true };
+  }
   const preview = text.slice(0, excerptLimit);
   let naturalEnd = preview.lastIndexOf('\n');
   for (const { index, segment } of sentenceSegmenter.segment(text)) {
@@ -32,21 +65,21 @@ function splitDescription(text: string) {
 
   const wordEnd = preview.match(/\s+\S*$/u)?.index ?? 0;
   let cutoff = /[\uD800-\uDBFF]$/u.test(preview) ? excerptLimit - 1 : excerptLimit;
-  if (naturalEnd >= 90) cutoff = naturalEnd;
+  if (naturalEnd >= 90 && !preview.slice(0, naturalEnd).trimEnd().endsWith(':')) cutoff = naturalEnd;
   else if (wordEnd >= 200) cutoff = wordEnd;
 
   return { excerpt: text.slice(0, cutoff).trimEnd(), remainder: text.slice(cutoff).trimStart() };
 }
 
 function TimelineDescription({ description, title }: { description: string; title: string }) {
-  const { excerpt, remainder } = splitDescription(description);
+  const { excerpt, remainder, list } = splitDescription(description);
 
   return (
     <div className={styles.entryBody}>
-      <p className={styles.entryCopy}>
-        {excerpt}
-        {remainder && !/[.!?…]$/u.test(excerpt) && <span className={styles.entryEllipsis} aria-hidden="true">…</span>}
-      </p>
+      <div className={styles.entryCopy}>
+        {list || !remainder ? <DescriptionText text={excerpt} /> : excerpt}
+        {remainder && !list && !/[.!?…]$/u.test(excerpt) && <span className={styles.entryEllipsis} aria-hidden="true">…</span>}
+      </div>
       {remainder && (
         <details className={styles.entryDisclosure}>
           <summary>
@@ -55,7 +88,7 @@ function TimelineDescription({ description, title }: { description: string; titl
             <span className="sr-only"> sobre {title}</span>
             <ChevronDown size={16} aria-hidden="true" />
           </summary>
-          <p className={styles.entryRemainder}>{remainder}</p>
+          <div className={styles.entryRemainder}><DescriptionText text={remainder} /></div>
         </details>
       )}
     </div>
@@ -78,7 +111,8 @@ function TimelineGroup({ title, entries, separated }: { title: string; entries: 
               data-timeline-entry
             >
               <span className={styles.marker} aria-hidden="true" data-timeline-marker />
-              <header className={styles.entryHeader}>
+              <header className={styles.entryHeader} id={entry.projects?.length ? `experiencia-${entry.id}` : undefined}
+                tabIndex={entry.projects?.length ? -1 : undefined}>
                 <div className={styles.entryIdentity}>
                   <h4 className={styles.entryTitle}>{entry.title}</h4>
                   <p className="portfolio-organization">{entry.organization}</p>
@@ -88,6 +122,18 @@ function TimelineGroup({ title, entries, separated }: { title: string; entries: 
                 </p>
               </header>
               {description && <TimelineDescription description={description} title={entry.title} />}
+              {!!entry.projects?.length && (
+                <ul aria-label="Proyectos de esta etapa">
+                  {entry.projects.map(project => (
+                    <li key={project.id}>
+                      <Link className="portfolio-link" href={projectPath(project.id)}>
+                        <ArrowUpRight size={16} aria-hidden="true" />
+                        <span><span className="sr-only">Ver proyecto </span>{project.title}</span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
               {!!entry.skills?.length && (
                 <ul className={`portfolio-tech-list ${styles.entrySkills}`} aria-label="Tecnologías">
                   {entry.skills.map((skill) => (

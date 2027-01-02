@@ -34,3 +34,15 @@
 .content > [data-project-showcase] {
   margin-top: 2rem;
 }
+
+.experiences {
+  display: grid;
+  max-width: 65ch;
+  gap: .6rem;
+  margin-block: 1rem;
+  padding-inline-start: 1rem;
+  border-inline-start: 2px solid var(--portfolio-line);
+  color: var(--portfolio-copy);
+  font-size: .95rem;
+  line-height: 1.55;
+}

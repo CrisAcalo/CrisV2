@@ -5,6 +5,11 @@ type PaginatedResponse<T> = { status: string; data: T[] };
 
 // ─── EXPERIENCE ─────────────────────────────────────────────────────────────
 
+export type ExperienceInput = Omit<Experience, 'id' | 'skills' | 'projects' | 'deletedAt'> & {
+    skillIds?: string[];
+    projectLinks?: { projectId: string; note: string }[];
+};
+
 export class ExperienceUseCase {
     static async getExperiences(includeDeleted = false): Promise<PaginatedResponse<Experience>> {
         const { data } = await axiosClient.get<PaginatedResponse<Experience>>('/experiences', {
@@ -13,12 +18,12 @@ export class ExperienceUseCase {
         return data;
     }
 
-    static async createExperience(payload: Omit<Experience, 'id'>): Promise<Experience> {
+    static async createExperience(payload: ExperienceInput): Promise<Experience> {
         const { data } = await axiosClient.post<{ status: string; data: Experience }>('/experiences', payload);
         return data.data;
     }
 
-    static async updateExperience(id: string, payload: Partial<Omit<Experience, 'id'>>): Promise<Experience> {
+    static async updateExperience(id: string, payload: Partial<ExperienceInput>): Promise<Experience> {
         const { data } = await axiosClient.patch<{ status: string; data: Experience }>(`/experiences/${id}`, payload);
         return data.data;
     }

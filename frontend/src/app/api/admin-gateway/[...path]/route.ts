@@ -219,6 +219,7 @@ async function proxy(request: NextRequest, { params }: Context) {
       try {
         revalidateTag('portfolio-public', { expire: 0 });
         revalidatePath('/');
+        revalidatePath('/proyectos');
         revalidatePath('/proyectos/[id]', 'page');
       } catch {
         console.warn('[portfolio] Public cache invalidation failed');

@@ -141,7 +141,8 @@
   opacity: 1;
 }
 
-.entry[id] {
+.entry[id],
+.entryHeader[id] {
   scroll-margin-top: max(6.25rem, calc(42vh - .625rem));
 }
 
@@ -173,6 +174,14 @@
   line-height: 1.7;
   white-space: pre-line;
 }
+
+.bullets {
+  padding-inline-start: 1.2em;
+  list-style-type: '-  ';
+}
+
+.bullets li::marker { color: var(--portfolio-action); }
+.bullets li + li, .entryCopy > * + *, .entryRemainder > * + * { margin-top: .4rem; }
 
 .entryDisclosure > summary {
   display: inline-flex;
