@@ -190,6 +190,33 @@ textarea.control { resize: vertical; }
   padding-block: .3rem .9rem;
 }
 
+.payloadSize {
+  display: grid;
+  gap: .4rem;
+  margin-bottom: 1rem;
+  font-size: .8125rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--admin-muted);
+}
+
+.payloadSize > div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: .25rem .75rem;
+}
+
+.payloadSize progress {
+  width: 100%;
+  height: .5rem;
+  accent-color: var(--admin-accent);
+}
+
+.payloadSize[data-over="true"] {
+  color: var(--admin-danger);
+  --admin-accent: var(--admin-danger);
+}
+
 .actions {
   display: flex;
   flex-wrap: wrap;

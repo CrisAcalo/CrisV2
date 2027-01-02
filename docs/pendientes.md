@@ -18,7 +18,7 @@ El [informe del 1 de enero de 2027](revision-2027-01-01.md) contiene las medicio
 - [x] **07. Sincronizar las cachés del panel.** Al editar, publicar o mover a la papelera se actualizan las consultas activas y se descartan las listas inactivas afectadas. Ver la [prueba de React Query](../frontend/tests/portfolio-cache.mjs). El recorrido visual completo queda en el punto 21.
 - [x] **08. Evitar envíos de contacto duplicados.** Los reintentos del formulario recuperan el mismo mensaje y solo la primera solicitud puede generar un aviso. Ver [alcance y pruebas](#reintentos-de-contacto).
 - [x] **09. Reducir los datos de la bandeja.** El resumen pide cuatro encabezados y los recuentos. La bandeja y la papelera permiten buscar, filtrar sin leer y paginar. Ver [lectura y retención de mensajes](#lectura-y-retención-de-mensajes).
-- [ ] **10. Alinear los límites del editor de proyectos.** Mostrar el tamaño UTF-8 antes de enviar, evitar la repetición de URL y probar ambos lados del límite de 16 KiB en formulario, gateway y API.
+- [x] **10. Alinear los límites del editor de proyectos.** El formulario mide el JSON en UTF-8 y bloquea los envíos superiores a 16 KiB. Cada imagen se envía una sola vez. Ver [tamaño del editor de proyectos](#tamaño-del-editor-de-proyectos).
 - [ ] **11. Mantener la portada disponible.** Acotar consultas, decidir qué secciones admiten fallos parciales y probar el build inicial y la revalidación sin perder contenido válido.
 - [ ] **12. Comprobar disponibilidad y caché.** Separar proceso activo de base disponible, devolver 503 cuando corresponda y verificar `no-store` en errores y respuestas 429.
 - [ ] **13. Mejorar la operación.** Centralizar registros con retención definida, alertar por fallos de acceso, cuotas y revalidación, y ensayar restauraciones periódicas de Neon.
@@ -51,6 +51,16 @@ El [informe del 1 de enero de 2027](revision-2027-01-01.md) contiene las medicio
 Tras ensayar en una rama temporal de Neon y crear un respaldo, se aplicaron las dos migraciones de seguimiento de importaciones. El historial de producción quedó al día con 13 migraciones. Se vincularon los 14 proyectos originales. La comparación de proyectos y relaciones antes y después de vincular no mostró cambios. Una segunda vista previa conservó los 14. No se ejecutó el seed ni se importaron datos de LinkedIn.
 
 Se verificó la revisión `9c4eb5955d08` en Render antes de publicar el panel. La API respondió correctamente y devolvió 11 proyectos públicos, todos con tecnologías asociadas.
+
+## Tamaño del editor de proyectos
+
+El contador usa la misma preparación del JSON que el guardado. Incluye los campos de texto, URL, tecnologías y caracteres escapados. Al pasar de 16.384 bytes se muestra el exceso y se desactiva el guardado. Los campos se conservan y se puede seguir editando o cancelar.
+
+La galería envía la visibilidad junto a cada imagen y referencia la portada por su posición en el mismo envío. Se admite también una portada externa a la galería. La API conserva el formato anterior de escritura y las respuestas actuales. No se requiere migración. Ver el [contrato de imágenes](../backend/README.md#imágenes-y-tamaño-de-los-proyectos).
+
+Las pruebas del [formulario](../frontend/tests/project-payload.mjs), [gateway](../frontend/tests/security-gateway.cjs) y [API](../backend/tests/security.api.cjs) usan cuerpos de 16.383, 16.384 y 16.385 bytes. Se aceptan los dos primeros y se rechaza el tercero sin modificar el proyecto. Se comprobó también que un caso de 30 URL largas, 29 capturas ocultas y cuatro textos de 1.496 caracteres cabe en el límite con el formato nuevo.
+
+**Prueba local del 2 de enero de 2027.** En Chrome se comprobó el bloqueo al crear y editar con 16.385 bytes, con «Cancelar» disponible. El tamaño real del alta fue de 16.384 bytes y el de la edición de 16.383. El diálogo no tuvo desbordamiento horizontal a 375 px. Las escrituras se hicieron exclusivamente en PostgreSQL local con datos de prueba.
 
 ## Lectura y retención de mensajes
 

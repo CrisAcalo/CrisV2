@@ -1,14 +1,11 @@
 import { Project } from '../../domain/entities';
 import { axiosClient } from '../../infrastructure/api/axiosClient';
+import type { ProjectInput } from './projectPayload';
 
 interface ListResponse<T> {
     status: string;
     data: T[];
 }
-
-export type ProjectInput = Pick<Project, 'title' | 'description'>
-    & Partial<Pick<Project, 'status' | 'isPublished' | 'imageUrl' | 'galleryUrls' | 'hiddenGalleryUrls' | 'repoUrl' | 'liveUrl' | 'isFeatured' | 'caseStudy'>>
-    & { skillIds?: string[] };
 
 export class ProjectUseCase {
     static async getProjects(includeDeleted = false): Promise<ListResponse<Project>> {

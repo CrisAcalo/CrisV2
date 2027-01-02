@@ -1,6 +1,7 @@
 import { invalidatePortfolio } from './invalidatePortfolio';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { ProjectUseCase, ProjectInput } from '../../application/use-cases/ProjectUseCase';
+import { ProjectUseCase } from '../../application/use-cases/ProjectUseCase';
+import type { ProjectInput } from '../../application/use-cases/projectPayload';
 
 export const useProjects = (includeDeleted = false) => {
     return useQuery({

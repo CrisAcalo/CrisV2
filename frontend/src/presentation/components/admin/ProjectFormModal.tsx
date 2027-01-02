@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useId, useState } from 'react';
-import { Controller, useForm, useWatch } from 'react-hook-form';
+import { Controller, useForm, useWatch, type Control } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { toast } from 'sonner';
@@ -9,7 +9,9 @@ import { Modal } from '../common/Modal';
 import { SkillSelector } from '../common/SkillSelector';
 import { useCreateProject, useUpdateProject } from '../../hooks/useProjects';
 import { useSkills } from '../../hooks/useSkills';
-import type { Project, ProjectCaseStudy } from '../../../domain/entities';
+import type { Project } from '../../../domain/entities';
+import { projectPayload } from '../../../application/use-cases/projectPayload';
+import { maxBodyBytes, measureJsonBody } from '../../../infrastructure/api/jsonBody';
 import { PROJECT_STATUS_META, PROJECT_STATUS_OPTIONS, resolveProjectStatus } from '../../utils/projectStatus';
 import { AdminFormActions, AdminInput, AdminTextarea } from './AdminFormFields';
 import { httpUrlField, projectImageUrlField, showFormError } from './adminFormValidation';
@@ -44,6 +46,36 @@ const defaults: Values = {
   caseStudy: { problem: '', contribution: '', decision: '', outcome: '' },
 };
 
+const byteFormat = new Intl.NumberFormat('es-EC');
+
+function ProjectActions({ control, includeStatus, busy, onClose, editing }: {
+  control: Control<Values>;
+  includeStatus: boolean;
+  busy: boolean;
+  onClose: () => void;
+  editing: boolean;
+}) {
+  const sizeId = useId();
+  const values = useWatch({ control, compute: fields => fields });
+  const { bytes, excess } = measureJsonBody(projectPayload(values, includeStatus));
+  return (
+    <div>
+      <div id={sizeId} className={styles.payloadSize} data-over={excess > 0}>
+        <div>
+          <span>Tamaño del envío</span>
+          <span>{byteFormat.format(bytes)} / {byteFormat.format(maxBodyBytes)} bytes UTF-8</span>
+        </div>
+        <progress aria-label="Tamaño del envío en bytes" max={maxBodyBytes} value={Math.min(bytes, maxBodyBytes)} />
+        {excess > 0 && <p role="alert">
+          {excess === 1 ? 'Sobra 1 byte' : `Sobran ${byteFormat.format(excess)} bytes`}. Acorta los textos o quita capturas para guardar.
+        </p>}
+      </div>
+      <AdminFormActions busy={busy} onClose={onClose} submitDisabled={excess > 0} describedBy={sizeId}
+        submitLabel={editing ? 'Guardar cambios' : 'Crear proyecto'} />
+    </div>
+  );
+}
+
 export function ProjectFormModal({ isOpen, onClose, projectToEdit }: {
   isOpen: boolean;
   onClose: () => void;
@@ -62,6 +94,7 @@ export function ProjectFormModal({ isOpen, onClose, projectToEdit }: {
   const currentImageUrl = useWatch({ control, name: 'imageUrl' });
   const hiddenGalleryUrls = useWatch({ control, name: 'hiddenGalleryUrls' }) ?? [];
   const busy = isSubmitting || creatingSkill;
+  const includeStatus = !projectToEdit || Boolean(dirtyFields.status);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -104,34 +137,8 @@ export function ProjectFormModal({ isOpen, onClose, projectToEdit }: {
   }
 
   async function submit(data: Values) {
-    const caseStudy: ProjectCaseStudy = {};
-    for (const { key } of caseStudyFields) {
-      if (data.caseStudy[key]) caseStudy[key] = data.caseStudy[key];
-    }
-    const cleanGallery = [...new Set(data.galleryUrls.map((url) => url.trim()).filter(Boolean))];
-    const allowedSet = new Set([data.imageUrl.trim(), ...cleanGallery].filter(Boolean));
-    const cleanHidden = [...new Set(data.hiddenGalleryUrls.map((url) => url.trim()).filter((url) => allowedSet.has(url)))];
-
-    const includeStatus = !projectToEdit || dirtyFields.status;
-    const payload = {
-      title: data.title,
-      description: data.description,
-      imageUrl: data.imageUrl || null,
-      galleryUrls: cleanGallery,
-      hiddenGalleryUrls: cleanHidden,
-      repoUrl: data.repoUrl || null,
-      liveUrl: data.liveUrl || null,
-      skillIds: data.skillIds,
-      // Saving an unrelated edit must not overwrite primary exclusivity if status wasn't changed.
-      ...(includeStatus
-        ? {
-          status: data.status,
-          isPublished: data.status !== 'DRAFT',
-          isFeatured: data.status === 'PRIMARY',
-        }
-        : {}),
-      caseStudy: Object.keys(caseStudy).length ? caseStudy : null,
-    };
+    const payload = projectPayload(data, includeStatus);
+    if (measureJsonBody(payload).excess > 0) return;
     try {
       if (projectToEdit) {
         await update.mutateAsync({ id: projectToEdit.id, data: payload });
@@ -242,7 +249,7 @@ export function ProjectFormModal({ isOpen, onClose, projectToEdit }: {
           </fieldset>
         </details>
         {errors.root?.server?.message && <p role="alert" className={styles.notice}>{errors.root.server.message}</p>}
-        <AdminFormActions busy={busy} onClose={handleClose} submitLabel={projectToEdit ? 'Guardar cambios' : 'Crear proyecto'} />
+        <ProjectActions control={control} includeStatus={includeStatus} busy={busy} onClose={handleClose} editing={!!projectToEdit} />
       </form>
     </Modal>
   );

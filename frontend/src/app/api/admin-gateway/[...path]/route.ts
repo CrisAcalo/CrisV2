@@ -1,5 +1,6 @@
 import { revalidatePath, revalidateTag } from 'next/cache';
 import { NextRequest, NextResponse } from 'next/server';
+import { maxBodyBytes } from '@/src/infrastructure/api/jsonBody';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -12,7 +13,6 @@ const syncResources = new Set(['experiences', 'educations', 'certificates']);
 const uuid = /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i;
 const bearer = /^[A-Za-z0-9_-]{43,128}$/;
 const loopback = new Set(['localhost', '127.0.0.1', '[::1]']);
-const maxBodyBytes = 16 * 1024;
 const secure = process.env.NODE_ENV === 'production';
 const cookieName = secure ? '__Host-portfolio-session' : 'portfolio-session';
 const cookieOptions = { httpOnly: true, secure, sameSite: 'strict' as const, path: '/' };
@@ -112,7 +112,7 @@ async function readBody(request: NextRequest): Promise<string | NextResponse | u
       size += value.byteLength;
       if (size > maxBodyBytes) {
         await reader.cancel();
-        return errorResponse(413, 'La solicitud es demasiado grande.');
+        return errorResponse(413, 'La solicitud supera el límite de 16 KiB.');
       }
       body += decoder.decode(value, { stream: true });
     }

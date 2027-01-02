@@ -93,6 +93,42 @@ test('gateway checks the origin and revokes a server session on bodyless logout'
     assert.equal((await call('auth/me', { headers: cookieHeader })).status, 401);
 });
 
+test('project gateway accepts 16383 and 16384 UTF-8 bytes and rejects 16385 without updating', async () => {
+    const login = await call('auth/login', {
+        method: 'POST', headers: loginHeaders, body: JSON.stringify(credentials),
+    });
+    assert.equal(login.status, 200);
+    const headers = { ...loginHeaders, Cookie: login.headers.get('set-cookie').split(';')[0] };
+    const payload = bytes => {
+        const data = {
+            title: 'Gateway boundary', description: 'Prueba 🌎', status: 'DRAFT',
+            media: { gallery: [{ url: '/projects/test/one.webp', hidden: true }], cover: 0 },
+        };
+        data.description += 'x'.repeat(bytes - Buffer.byteLength(JSON.stringify(data)));
+        const body = JSON.stringify(data);
+        assert.equal(Buffer.byteLength(body), bytes);
+        return body;
+    };
+    let path;
+    try {
+        const created = await call('projects', { method: 'POST', headers, body: payload(16383) });
+        assert.equal(created.status, 201);
+        const { data } = await created.json();
+        path = 'projects/' + data.id;
+        assert.deepEqual(data.hiddenGalleryUrls, [data.imageUrl]);
+        const exact = payload(16384);
+        assert.equal((await call(path, { method: 'PATCH', headers, body: exact })).status, 200);
+        const rejected = await call(path, { method: 'PATCH', headers, body: payload(16385) });
+        assert.equal(rejected.status, 413);
+        assert.match((await rejected.json()).message, /16 KiB/);
+        const saved = await call(path, { headers });
+        assert.equal((await saved.json()).data.description, JSON.parse(exact).description);
+    } finally {
+        if (path) await call(path, { method: 'DELETE', headers });
+        await call('auth/logout', { method: 'POST', headers });
+    }
+});
+
 test('timeline preserves complete list items and exact return links for two jobs in the same year',
     { skip: process.env.GATEWAY_TEST_TIMELINE !== 'yes' }, async () => {
         const page = async path => {

@@ -58,11 +58,20 @@ export const AdminTextarea = forwardRef<HTMLTextAreaElement, FieldProps & Compon
 );
 AdminTextarea.displayName = 'AdminTextarea';
 
-export function AdminFormActions({ busy, onClose, submitLabel }: { busy: boolean; onClose: () => void; submitLabel: string }) {
+type ActionProps = {
+  busy: boolean;
+  onClose: () => void;
+  submitLabel: string;
+  submitDisabled?: boolean;
+  describedBy?: string;
+};
+
+export function AdminFormActions({ busy, onClose, submitLabel, submitDisabled, describedBy }: ActionProps) {
   return (
     <div className={styles.actions}>
       <button type="button" className={`${styles.action} ${styles.secondary}`} disabled={busy} onClick={onClose}>Cancelar</button>
-      <button type="submit" className={`${styles.action} ${styles.primary}`} disabled={busy}>{busy ? 'Guardando…' : submitLabel}</button>
+      <button type="submit" className={`${styles.action} ${styles.primary}`} disabled={busy || submitDisabled}
+        aria-describedby={describedBy}>{busy ? 'Guardando…' : submitLabel}</button>
     </div>
   );
 }

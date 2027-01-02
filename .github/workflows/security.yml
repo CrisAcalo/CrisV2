@@ -75,7 +75,7 @@ jobs:
           npm ci
           npm run lint
           npx tsc --noEmit
-          node --experimental-strip-types --test tests/portfolio-cache.mjs tests/contact-submission.mjs
+          node --experimental-strip-types --test tests/portfolio-cache.mjs tests/contact-submission.mjs tests/project-payload.mjs
       - name: Build and verify the frontend gateway against the isolated API
         env:
           ADMIN_SITE_ORIGIN: 'http://127.0.0.1:3000'
